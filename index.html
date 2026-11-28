@@ -897,7 +897,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       '<div class="sub">' + esc(f.no) + ' &middot; ' + df(effDep(f), a.tz) + ' &middot; ' + tf(effDep(f), a.tz) + ' to ' + tf(effArr(f), b.tz) + '</div>' +
       '<div class="side"><span class="pill ' + s[1] + '">' + s[0] + '</span><span class="when" data-cd="' + effDep(f) + '" data-mode="rel"></span></div></button>';
   }
-  var TYPE_LABEL = { delay: 'Delay', gate: 'Gate', checkin: 'Check-in', info: 'Update', cancel: 'Cancelled' };
+  var TYPE_LABEL = { delay: 'Delay', gate: 'Gate', checkin: 'Check-in', info: 'Update', cancel: 'Cancelled', conn: 'Connection', passport: 'Passport' };
   function alertRow(a) {
     return '<div class="alert' + (a.unread ? ' unread' : '') + '"><span class="dot"></span><div><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.body) + '</div><div class="at">' + (TYPE_LABEL[a.type] || 'Update').toUpperCase() + ' &middot; ' + rel(a.at) + (a.fid ? ' &middot; <a href="#" data-open="' + a.fid + '" style="color:var(--accent-text)">View flight</a>' : '') + '</div></div></div>';
   }
@@ -1260,7 +1260,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     }, function (e) { POLLERR = e.message; f.chk = f.chk || 0; return false; });
   }
   function afterPoll() {
-    save();
+    housekeeping(); save();
     if (detail && detail !== '__add') { openDetail(detail); return; }
     if (['home', 'flights', 'live', 'alerts'].indexOf(view) >= 0 && !detail) render();
   }
@@ -1659,6 +1659,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       pushCard() +
       '<div class="card"><span class="label">Your data</span>' +
       gCard() +
+      '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="btns" style="margin-bottom:6px"><button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
       '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>' +
       '<div class="row"><div><div class="t">Live flight data key</div><div class="d">' + (adbKey() ? 'Saved on this phone only. Search, delays, gates and live position use this key.' : 'Paste your AeroDataBox key for live flight search and status.') + '</div></div><span class="pill ' + (adbKey() ? 'ok' : 'warn') + '">' + (adbKey() ? 'Set' : 'Needed') + '</span></div>' +
       '<div class="f" style="margin:4px 0 8px"><input id="adbkey" type="password" placeholder="Paste key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flight data key"></div><div class="btns"><button class="btn primary sm" data-act="savekey">Save key</button>' + (adbKey() ? '<button class="btn sm" data-act="clearkey">Remove key</button>' : '') + '</div>' +
@@ -1668,6 +1669,100 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 
   window.addEventListener('load', function () { if (G.linked) setTimeout(function () { gSync(false); }, 1500); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && G.linked && gOk() && Date.now() - G.at > 60000) gSync(false); });
+
+  /* ---------- connections, passport reminders, flight edit, backup ---------- */
+  function connPair(a, b) {
+    if (!a || !b || a.id === b.id || a.trip !== b.trip || a.to !== b.from || a.cancelled) return null;
+    var gap = effDep(b) - effArr(a); if (effDep(b) < effDep(a) || gap > DAY) return null;
+    var mins = Math.round(gap / 60000), need = (AP[a.from] && AP[b.to] && (isIntl(a) || isIntl(b))) ? 90 : 45;
+    return { a: a, b: b, mins: mins, need: need, level: mins < need ? 'bad' : mins < need + 30 ? 'warn' : 'ok' };
+  }
+  function connsOf(f) {
+    var out = []; S.flights.forEach(function (x) { var c = connPair(x, f) || connPair(f, x); if (c) out.push(c); }); return out;
+  }
+  function durTxt(m) { return m < 0 ? 'missed' : Math.floor(m / 60) + 'h ' + ('0' + (m % 60)).slice(-2) + 'm'; }
+  function connCard(f) {
+    if (f.tracked) return ''; var cs = connsOf(f); if (!cs.length) return '';
+    return '<div class="card"><span class="label">Connection</span>' + cs.map(function (c) {
+      var msg = c.mins < 0 ? 'The first flight lands after the next one leaves.' : c.level === 'bad' ? 'Under ' + c.need + ' min. You may miss the connection.' : c.level === 'warn' ? 'Tight. Move quickly after landing.' : 'Comfortable.';
+      return '<div class="row"><div><div class="t">' + esc(c.a.no) + ' to ' + esc(c.b.no) + ' at ' + esc(AP[c.a.to].n) + '</div><div class="d">' + esc(msg) + '</div></div><span class="pill ' + c.level + '">' + durTxt(c.mins) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function hasAlert(key) { return S.alerts.some(function (a) { return a.key === key; }); }
+  function connAlerts() {
+    var n = Date.now(), ch = false;
+    S.flights.forEach(function (a) { S.flights.forEach(function (b) {
+      var c = connPair(a, b); if (!c || c.level === 'ok' || effDep(b) < n) return;
+      var key = 'conn:' + a.id + ':' + b.id + ':' + Math.floor(c.mins / 15); if (hasAlert(key)) return;
+      S.alerts.push({ id: 'a' + (S.nextId++), key: key, fid: b.id, type: 'conn', title: c.mins < 0 ? 'Connection missed' : c.level === 'bad' ? 'Connection at risk' : 'Tight connection', body: a.no + ' lands ' + tf(effArr(a), AP[a.to].tz) + ', ' + b.no + ' leaves ' + tf(effDep(b), AP[b.from].tz) + ' (' + durTxt(c.mins) + ').', at: n, unread: true }); ch = true;
+    }); });
+    return ch;
+  }
+  var PP_MARKS = [270, 183, 90, 30];
+  function passportAlerts() {
+    var ch = false;
+    S.passports.forEach(function (p) {
+      var d = pdays(p); if (d < 0) return;
+      PP_MARKS.forEach(function (m) {
+        var key = 'pp:' + p.id + ':' + m; if (d > m || hasAlert(key) || (PP_MARKS.some(function (k) { return k < m && d <= k; }))) return;
+        S.alerts.push({ id: 'a' + (S.nextId++), key: key, fid: '', type: 'passport', title: 'Passport expires in ' + (d >= 60 ? Math.round(d / 30) + ' months' : d + ' days'), body: p.holder + '’s ' + (CN[p.country] || '') + ' passport expires ' + pdate(p.exp) + '. Many countries want 6 months left on arrival.', at: Date.now(), unread: true }); ch = true;
+      });
+    });
+    return ch;
+  }
+  function housekeeping() { var a = connAlerts(), b = passportAlerts(); if (a || b) { save(); if (!detail && (view === 'alerts' || view === 'home')) render(); } }
+  function tparts(ts, tz) { var d = ldate(ts, tz), t = tf(ts, tz); return [d, t]; }
+  function openFlightEdit(id) {
+    var f = findFlight(id); if (!f || f.tracked) return;
+    var A = AP[f.from], B = AP[f.to], dp = tparts(f.dep, A.tz), ap = tparts(f.arr, B.tz);
+    var sh = document.getElementById('sheet'); detail = id;
+    sh.innerHTML = '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" type="button" data-act="back">Cancel</button></div></div><div class="sheet-scroll gut"><div class="sheet-in"><form id="feForm" novalidate><fieldset><legend>Edit flight</legend>' +
+      '<div class="f"><label for="feno">Flight number</label><input id="feno" name="no" class="caps" value="' + esc(f.no) + '" autocomplete="off"></div>' +
+      '<div class="f"><label for="feair">Airline</label><input id="feair" name="airline" value="' + esc(f.airline || '') + '" autocomplete="off"></div>' +
+      '<div class="f"><label for="fefrom">From (airport code)</label><input id="fefrom" name="from" class="caps" value="' + f.from + '" maxlength="3" autocomplete="off"></div>' +
+      '<div class="f"><label for="feto">To (airport code)</label><input id="feto" name="to" class="caps" value="' + f.to + '" maxlength="3" autocomplete="off"></div>' +
+      '<div class="f"><label for="fedd">Departure date</label><input id="fedd" name="dd" type="date" value="' + dp[0] + '"></div>' +
+      '<div class="f"><label for="fedt">Departure time</label><input id="fedt" name="dt" type="time" value="' + dp[1] + '"></div>' +
+      '<div class="f"><label for="fead">Arrival date</label><input id="fead" name="ad" type="date" value="' + ap[0] + '"></div>' +
+      '<div class="f"><label for="feat">Arrival time</label><input id="feat" name="at" type="time" value="' + ap[1] + '"></div>' +
+      '<div class="f"><label for="feter">Terminal</label><input id="feter" name="terminal" class="caps" value="' + esc(f.terminal || '') + '" autocomplete="off"></div>' +
+      '<div class="f"><label for="fegate">Gate</label><input id="fegate" name="gate" class="caps" value="' + esc(f.gate || '') + '" autocomplete="off"></div>' +
+      '<div class="f full note">Times are in each airport\'s local time, as printed on the ticket.</div></fieldset>' +
+      '<div class="err" id="feErr" role="alert"></div><div class="btns"><button class="btn primary" type="submit">Save</button></div></form></div></div>';
+    sh.hidden = false;
+    sh.querySelector('#feForm').addEventListener('submit', function (ev) {
+      ev.preventDefault(); var fm = ev.target, v = function (n) { return (fm.elements[n].value || '').trim(); }, err = sh.querySelector('#feErr');
+      var from = v('from').toUpperCase(), to = v('to').toUpperCase(), no = v('no').toUpperCase().replace(/\s+/g, '');
+      if (!no || !AP[from] || !AP[to]) { err.textContent = !no ? 'Add the flight number.' : 'Pick ' + (!AP[from] ? from : to) + ' from the airport list.'; return; }
+      if (!v('dd') || !v('dt') || !v('ad') || !v('at')) { err.textContent = 'Add the departure and arrival date and time.'; return; }
+      var dep = L(v('dd') + ' ' + v('dt'), AP[from].tz), arr = L(v('ad') + ' ' + v('at'), AP[to].tz);
+      if (arr <= dep) { err.textContent = 'Arrival must be after departure.'; return; }
+      var moved = dep !== f.dep || arr !== f.arr || from !== f.from || to !== f.to || no !== f.no;
+      f.no = no; f.airline = v('airline'); f.from = from; f.to = to; f.dep = dep; f.arr = arr; f.terminal = v('terminal').toUpperCase(); f.gate = v('gate').toUpperCase();
+      if (moved) { f.delay = 0; f.adelay = 0; f.cancelled = false; f.chk = 0; f.st = ''; }
+      save(); openDetail(id); toast('Flight saved', f.no + ' ' + f.from + ' to ' + f.to); housekeeping();
+    });
+  }
+  function exportData() {
+    var o = { app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, settings: S.settings, nextId: S.nextId } };
+    var txt = JSON.stringify(o), name = 'wingman-backup-' + new Date().toISOString().slice(0, 10) + '.json', file;
+    try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'WingMan backup' }).catch(function () {}); return; }
+    var u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+    toast('Backup saved', name);
+  }
+  function importData(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var o = JSON.parse(fr.result), st = o && o.state; if (!o || o.app !== 'wingman' || !st || !Array.isArray(st.flights)) throw new Error('This is not a WingMan backup.');
+        ['flights', 'tracked', 'alerts', 'passports', 'travellers'].forEach(function (k) { S[k] = Array.isArray(st[k]) ? st[k] : []; });
+        S.airports = st.airports || {}; if (st.settings) S.settings = Object.assign({}, S.settings, st.settings); S.nextId = Math.max(S.nextId || 1, st.nextId || 1); S.sample = false;
+        save(); toast('Backup restored', S.flights.length + ' flights, ' + S.passports.length + ' passports.'); setTimeout(function () { location.reload(); }, 900);
+      } catch (e) { toast('Could not restore', e.message); }
+    };
+    fr.readAsText(file);
+  }
 
   /* ---------- flight detail ---------- */
   function detailHtml(f) {
@@ -1691,6 +1786,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       '<div class="perf"></div><div class="pass-bot"><div><div class="label">Terminal</div><div class="v">' + esc(tlabel(f.terminal)) + '</div></div><div><div class="label">Gate</div><div class="v hl">' + esc(f.gate || 'TBA') + '</div></div><div><div class="label">Seat</div><div class="v">' + esc(f.seat || '-') + '</div></div></div></div>' +
       (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + liveRow(f) + '</div>' : '') +
       '<div class="card"><span class="label">Journey</span><ul class="timeline">' + tl + '</ul></div>' +
+      connCard(f) +
       '<div class="card"><span class="label">Booking</span><dl class="kv">' +
       '<dt>Booking reference</dt><dd class="mono">' + esc(f.ref || '-') + (f.ref ? '<button class="copy" data-copy="' + esc(f.ref) + '">Copy</button>' : '') + '</dd>' +
       '<dt>Ticket number</dt><dd class="mono' + ((f.ticket || '').length > 18 ? ' long' : '') + '">' + esc(f.ticket || '-') + '</dd>' +
@@ -1700,7 +1796,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to My Flights to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to My Flights</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>') + '</div>' +
       (f.notes ? '<div class="card"><span class="label">Notes</span><div style="overflow-wrap:anywhere">' + esc(f.notes) + '</div></div>' : '') +
       docsCard(f) +
-      '<div class="btns"><button class="btn danger" data-del="' + f.id + '">' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '</button></div></div></div>';
+      '<div class="btns">' + (f.tracked ? '' : '<button class="btn" data-fedit="' + f.id + '">Edit flight</button>') + '<button class="btn danger" data-del="' + f.id + '">' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '</button></div></div></div>';
   }
   function docsCard(f) {
     if (f.tracked) return '';
@@ -1788,7 +1884,8 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
   setInterval(function () { if (view === 'live' && !detail) render(); }, 60000);
   setInterval(function () { pollAll(false); }, 300000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pollAll(false); });
-  setTimeout(function () { pollAll(false); }, 1500);
+  setTimeout(function () { pollAll(false); housekeeping(); }, 1500);
+  setInterval(housekeeping, 600000);
 
   var toastT;
   function toast(title, body) {
@@ -1798,7 +1895,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
     if (!el) return;
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
     if (el.hasAttribute('data-mapwx')) { mapWx = !mapWx; render(); return; }
@@ -1807,6 +1904,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     if (el.hasAttribute('data-untrack')) { var uid = el.getAttribute('data-untrack'); S.tracked = S.tracked.filter(function (x) { return x.id !== uid; }); S.alerts = S.alerts.filter(function (x) { return x.fid !== uid; }); save(); liveSel = null; render(); toast('Stopped tracking'); return; }
     if (el.hasAttribute('data-save')) { saveTracked(el.getAttribute('data-save')); return; }
     if (el.hasAttribute('data-fdel')) { var ff = findFlight(detail); if (ff) { ff.files = (ff.files || []).filter(function (x) { return x.id !== el.getAttribute('data-fdel'); }); save(); openDetail(detail); toast('Removed from the flight', 'The file stays in your Drive.'); } return; }
+    if (el.hasAttribute('data-fedit')) { openFlightEdit(el.getAttribute('data-fedit')); return; }
     if (el.hasAttribute('data-bedit')) { openBookingEdit(el.getAttribute('data-bedit')); return; }
     if (el.hasAttribute('data-addcat')) { var ak = el.getAttribute('data-addcat'); hydrate(ak, function () { openAddSheet(ak); }); return; }
     if (el.hasAttribute('data-addmode')) { addMode = el.getAttribute('data-addmode'); rFrom = ''; rTo = ''; if (!addMode) searchQ = ''; render(); return; }
@@ -1848,6 +1946,8 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     else if (act === 'gsignin' || act === 'gsync') gSync(true);
     else if (act === 'gsignout') gOut();
     else if (act === 'savekey') { var kv = (document.getElementById('adbkey') || {}).value; kv = (kv || '').trim(); if (kv) { try { localStorage.setItem(ADBK, kv); } catch (x) {} LIVE = {}; SR = {}; render(); pollAll(true); toast('Key saved', 'Flight search and status now use live data.'); } }
+    else if (act === 'export') exportData();
+    else if (act === 'import') { var imf = document.getElementById('impFile'); if (imf) imf.click(); }
     else if (act === 'pushon') pushOn();
     else if (act === 'pushoff') pushOff();
     else if (act === 'pushtest') pushPost('/test').then(function () { toast('Test alert sent', 'It should arrive in a few seconds.'); }, function (e) { toast('Could not send', e.message); });
@@ -1855,6 +1955,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     else if (act === 'clear') { S.flights = []; S.alerts = []; save(); render(); toast('All flights cleared'); }
   });
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'impFile' && e.target.files && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; return; }
     var k = e.target.getAttribute && e.target.getAttribute('data-set');
     if (k) { S.settings[k] = e.target.checked; save(); if (k === 'push' && e.target.checked) toast('Push notifications on', 'Install to Home Screen on iPhone to receive them.'); }
   });
