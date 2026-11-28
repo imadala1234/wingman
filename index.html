@@ -512,7 +512,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 #passview iframe { flex: 1; border: 0; width: 100%; background: #fff; }
 #passview .pv-img { flex: 1; overflow: auto; display: grid; place-items: center; padding: 10px; }
 #passview .pv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
-#offl { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+#offl { pointer-events: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 
 /* ---- icon tools in flight sheet header ---- */
 .sheet-top .pill { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
@@ -523,6 +523,29 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .ibtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ibtn.dng { color: var(--bad, #D6352B); }
 .ibtn.armed { width: auto; padding: 0 10px; background: var(--bad, #D6352B); border-color: transparent; color: #fff; font: 700 12px var(--f-body); }
+
+/* ---- settings accordions + compact spacing ---- */
+.acc { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.acc-h { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; cursor: pointer; min-height: 48px; }
+.acc-h:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.acc-h .at { font-weight: 600; flex: none; }
+.acc-h .as { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-h svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; flex: none; }
+.acc.open .acc-h svg { transform: rotate(180deg); }
+.acc-b { padding: 0 14px 12px; border-top: 1px solid var(--line); }
+.acc-b > .row:first-child { border-top: 0; }
+.acc-b > .card { border: 0; padding: 0; background: none; border-radius: 0; gap: 6px; }
+.acc-b > .card > .label:first-child { display: none; }
+.acc-b .kv { margin: 6px 0 0; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.srow:first-child { border-top: 0; }
+.srow label { font-weight: 500; }
+.srow select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 30px 8px 10px; min-height: 40px; min-width: 150px; max-width: 62%; }
+.card { padding: 12px 14px; gap: 8px; }
+.row { padding: 7px 0; }
+.bp-end b { font-size: 34px; }
+.bp-main { padding: 4px 14px 10px; }
+.bp-bot { padding: 8px 14px 10px; }
 </style>
 
 <header class="top gut"><div id="top"></div></header>
@@ -1695,26 +1718,37 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       '<div class="err" id="formErr" role="alert"></div><div class="btns"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-go="prev">Cancel</button></div></form></section>';
     return h;
   }
+  var ACCK = 'wingman-acc', ACCO = {};
+  try { ACCO = JSON.parse(localStorage.getItem(ACCK) || '{}') || {}; } catch (e) { ACCO = {}; }
+  function accSec(key, title, sum, body, dflt) {
+    var o = ACCO[key] === undefined ? !!dflt : !!ACCO[key];
+    return '<div class="acc' + (o ? ' open' : '') + '"><button type="button" class="acc-h" data-acc="' + key + '" aria-expanded="' + o + '"><span class="at">' + title + '</span><span class="as">' + sum + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="acc-b"' + (o ? '' : ' hidden') + '>' + body + '</div></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var h = e.target.closest('[data-acc]'); if (!h) return; var k = h.getAttribute('data-acc'), box = h.parentNode, o = !box.classList.contains('open');
+    box.classList.toggle('open', o); h.setAttribute('aria-expanded', o); box.querySelector('.acc-b').hidden = !o; ACCO[k] = o; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {}
+  });
   function setRow(key, title, desc) {
     return '<div class="row"><div><div class="t">' + title + '</div><div class="d">' + desc + '</div></div><input class="sw" type="checkbox" role="switch" data-set="' + key + '" aria-label="' + title + '"' + (S.settings[key] ? ' checked' : '') + '></div>';
   }
   function settingsView() {
     var st = S.settings;
-    return head('Settings') + '<section class="section">' + appearanceCard() +
-      '<div class="card"><span class="label">Alerts</span>' +
+    var onN = ['delay', 'gate', 'checkin', 'leave', 'boarding'].filter(function (k) { return st[k]; }).length;
+    return head('Settings') + '<section class="section">' +
+      accSec('appr', 'Appearance', PRE[appr.preset][0] + ' \u00b7 ' + ({ auto: 'Auto', light: 'Light', dark: 'Dark' })[appr.theme] + ' \u00b7 ' + ACC[appr.accent].n, appearanceCard()) +
+      accSec('alerts', 'Alerts', onN + ' of 5 on',
       setRow('delay', 'Delays and cancellations', 'As soon as the airline changes the time.') +
       setRow('gate', 'Gate and terminal changes', 'Includes first gate assignment.') +
       setRow('checkin', 'Check-in reminder', st.checkinHrs + ' hours before departure.') +
       setRow('leave', 'Time to leave for the airport', 'Allows ' + st.leaveMins + ' min domestic, plus 90 min international.') +
-      setRow('boarding', 'Boarding reminder', '40 minutes before departure.') + '</div>' +
-      pushCard() +
-      '<div class="card"><span class="label">Your data</span>' +
-      gCard() +
+      setRow('boarding', 'Boarding reminder', '40 minutes before departure.')) +
+      accSec('push', 'Push alerts', pushEnabled() ? 'On' : 'Off', pushCard()) +
+      accSec('google', 'Google and backup', G.linked ? (G.email || 'Linked') : 'Not signed in',       gCard() +
       '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="d" style="margin:0 0 8px">' + (G.linked ? (lastBackup() ? 'Last automatic backup to Drive: ' + dfy(lastBackup(), MY_TZ) + ' ' + tf(lastBackup(), MY_TZ) + '. Keeps the latest ' + BKEEP + ' days in your WingMan folder.' : 'Signed-in phones back up to your WingMan Drive folder once a day.') : 'Sign in with Google to back up to Drive every day.') + '</div><div class="btns" style="margin-bottom:6px">' + (G.linked ? '<button class="btn sm" data-act="bknow">Back up now</button>' : '') + '<button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
-      '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>' +
-      '<div class="row"><div><div class="t">Live flight data key</div><div class="d">' + (adbKey() ? 'Saved on this phone only. Search, delays, gates and live position use this key.' : 'Paste your AeroDataBox key for live flight search and status.') + '</div></div><span class="pill ' + (adbKey() ? 'ok' : 'warn') + '">' + (adbKey() ? 'Set' : 'Needed') + '</span></div>' +
+      '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>') +
+      accSec('live', 'Live data', adbKey() ? 'Key set' : 'Key needed',       '<div class="row"><div><div class="t">Live flight data key</div><div class="d">' + (adbKey() ? 'Saved on this phone only. Search, delays, gates and live position use this key.' : 'Paste your AeroDataBox key for live flight search and status.') + '</div></div><span class="pill ' + (adbKey() ? 'ok' : 'warn') + '">' + (adbKey() ? 'Set' : 'Needed') + '</span></div>' +
       '<div class="f" style="margin:4px 0 8px"><input id="adbkey" type="password" placeholder="Paste key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flight data key"></div><div class="btns"><button class="btn primary sm" data-act="savekey">Save key</button>' + (adbKey() ? '<button class="btn sm" data-act="clearkey">Remove key</button>' : '') + '</div>' +
-      '<div class="row"><div><div class="t">Weather</div><div class="d">Live forecast for departure and arrival airports from Open-Meteo.</div></div><span class="pill ok">Live</span></div></div>' +
+      '<div class="row"><div><div class="t">Weather</div><div class="d">Live forecast for departure and arrival airports from Open-Meteo.</div></div><span class="pill ok">Live</span></div>') +
       '</section>';
   }
 
@@ -1837,7 +1871,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       if (file.size > 12 * 1024 * 1024) { m.textContent = 'File is over 12 MB.'; return; }
       var pid = 'bp' + Date.now().toString(36);
       idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
-        var f = findFlight(id); if (!f) return; f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); save(); openDetail(id); toast('Boarding pass saved', 'Kept on this phone for offline use.');
+        var f = findFlight(id); if (!f) return; f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); ACCO.dbp = true; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {} save(); openDetail(id); toast('Boarding pass saved', 'Kept on this phone for offline use.');
       }, function () { m.textContent = 'Could not save on this phone.'; });
     });
   }
@@ -1892,18 +1926,18 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       '<div class="times"><div><div class="label">Departs</div><div class="big">' + tf(d, a.tz) + delayTxt + '</div></div><div class="r"><div class="label">Arrives</div><div class="big">' + tf(ar, b.tz) + '</div></div></div></div>' +
       '<div class="perf"></div><div class="pass-bot"><div><div class="label">Terminal</div><div class="v">' + esc(tlabel(f.terminal)) + '</div></div><div><div class="label">Gate</div><div class="v hl">' + esc(f.gate || 'TBA') + '</div></div><div><div class="label">Seat</div><div class="v">' + esc(f.seat || '-') + '</div></div></div></div>' +
       (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + liveRow(f) + '</div>' : '') +
-      '<div class="card"><span class="label">Journey</span><ul class="timeline">' + tl + '</ul></div>' +
+      accSec('djour', 'Journey', 'Check-in to arrival', '<ul class="timeline">' + tl + '</ul>', true) +
       connCard(f) +
-      '<div class="card"><span class="label">Booking</span><dl class="kv">' +
+      accSec('dbook', 'Booking', esc(f.ref || (f.tracked ? 'Tracked only' : 'Add details')), '<dl class="kv">' +
       '<dt>Booking reference</dt><dd class="mono">' + esc(f.ref || '-') + (f.ref ? '<button class="copy" data-copy="' + esc(f.ref) + '">Copy</button>' : '') + '</dd>' +
       '<dt>Ticket number</dt><dd class="mono' + ((f.ticket || '').length > 18 ? ' long' : '') + '">' + esc(f.ticket || '-') + '</dd>' +
       '<dt>Passengers</dt><dd' + ((f.pax || []).join(', ').length > 22 ? ' class="long"' : '') + '>' + esc((f.pax || []).join(', ') || '-') + '</dd>' +
       '<dt>Trip</dt><dd' + ((f.trip || '').length > 22 ? ' class="long"' : '') + '>' + esc(f.trip) + '</dd>' +
       '<dt>Local time here</dt><dd class="mono nowrap">' + tf(d, MY_TZ) + ' ' + df(d, MY_TZ) + '</dd></dl>' +
-      (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to My Flights to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to My Flights</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>') + '</div>' +
+      (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to My Flights to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to My Flights</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>')) +
       (f.notes ? '<div class="card"><span class="label">Notes</span><div style="overflow-wrap:anywhere">' + esc(f.notes) + '</div></div>' : '') +
-      passCardHtml(f) +
-      docsCard(f) +
+      (f.tracked ? '' : accSec('dbp', 'Boarding pass', (f.pass || []).length ? (f.pass.length + ' saved') : 'None yet', passCardHtml(f))) +
+      accSec('ddocs', 'Documents', 'E-tickets', docsCard(f)) +
       '</div></div>';
   }
   function docsCard(f) {
@@ -2171,21 +2205,19 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     s.setProperty('--accent', v[0]); s.setProperty('--on-accent', v[1]); s.setProperty('--accent-text', v[2]); s.setProperty('--accent-hero', c.d[0]);
   }
   function saveAppr() { try { localStorage.setItem(AKEY, JSON.stringify(appr)); } catch (e) {} }
-  function appearanceCard() {
-    var h = '<div class="card"><span class="label">Appearance</span><span class="label" style="margin-top:2px">Style</span><div class="presets" role="radiogroup" aria-label="Style">';
-    Object.keys(PRE).forEach(function (k) { var o = PRE[k]; h += '<button type="button" class="preset" role="radio" aria-checked="' + (appr.preset === k) + '" data-preset-pick="' + k + '"><span class="pv"><i style="background:' + o[1] + '"></i><i style="background:' + o[2] + '"></i></span>' + o[0] + '</button>'; });
-    h += '</div><span class="label" style="margin-top:6px">Light or dark</span><div class="seg" role="radiogroup" aria-label="Theme">';
-    [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].forEach(function (o) {
-      h += '<button type="button" class="seg-b" role="radio" aria-checked="' + (appr.theme === o[0]) + '" data-theme-pick="' + o[0] + '">' + o[1] + '</button>';
-    });
-    h += '</div><div class="note">Auto follows your iPhone\'s light or dark setting.</div><span class="label" style="margin-top:4px">Theme colour</span><div class="swatches" role="radiogroup" aria-label="Theme colour">';
-    var dark = isDark();
-    Object.keys(ACC).forEach(function (k) {
-      var c = ACC[k];
-      h += '<button type="button" class="sw-c" role="radio" aria-checked="' + (appr.accent === k) + '" data-accent-pick="' + k + '"><span class="dotc" style="background:' + (dark ? c.d[0] : c.l[0]) + '"></span><span>' + c.n + '</span></button>';
-    });
-    return h + '</div></div>';
+  function selRow(label, key, opts, cur) {
+    return '<div class="srow"><label for="sel-' + key + '">' + label + '</label><select id="sel-' + key + '" data-sel="' + key + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
   }
+  function appearanceCard() {
+    return selRow('Style', 'preset', Object.keys(PRE).map(function (k) { return [k, PRE[k][0]]; }), appr.preset) +
+      selRow('Light or dark', 'theme', [['auto', 'Auto (follow iPhone)'], ['light', 'Light'], ['dark', 'Dark']], appr.theme) +
+      selRow('Theme colour', 'accent', Object.keys(ACC).map(function (k) { return [k, ACC[k].n]; }), appr.accent);
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t || !t.getAttribute || !t.hasAttribute('data-sel')) return; var k = t.getAttribute('data-sel'), v = t.value;
+    if (k === 'preset') { appr.preset = v; appr.accent = PRE[v][3]; } else if (k === 'theme') { appr.theme = v; appr.touched = true; } else appr.accent = v;
+    saveAppr(); applyAppearance(); render();
+  });
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-theme-pick],[data-accent-pick],[data-preset-pick]'); if (!t) return;
     if (t.hasAttribute('data-preset-pick')) { appr.preset = t.getAttribute('data-preset-pick'); appr.accent = PRE[appr.preset][3]; }
