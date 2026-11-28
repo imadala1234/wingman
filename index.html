@@ -504,6 +504,15 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .dpg-mrz { position: relative; margin: 14px 12px 0; font: 500 3.3cqw/1.5 var(--f-mono); letter-spacing: 0; white-space: pre; overflow: hidden; color: #1D2230; }
 .dpinfo { display: grid; gap: 6px; }
 .sheet-in > .dpg, .sheet-in > .dpinfo, .sheet-in > .btns { flex: none; }
+
+/* ---- boarding pass viewer + offline bar ---- */
+#passview { position: fixed; inset: 0; z-index: 9000; background: #fff; display: flex; flex-direction: column; }
+#passview .pv-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; background: #fff; color: #111; border-bottom: 1px solid #ddd; font: 600 14px var(--f-body); }
+#passview .pv-bar .btn { color: #111; border-color: #bbb; background: #f4f4f4; }
+#passview iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+#passview .pv-img { flex: 1; overflow: auto; display: grid; place-items: center; padding: 10px; }
+#passview .pv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#offl { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 </style>
 
 <header class="top gut"><div id="top"></div></header>
@@ -1764,6 +1773,60 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     fr.readAsText(file);
   }
 
+  /* ---------- boarding pass (kept on this phone, works offline) ---------- */
+  var IDBP = null;
+  function idb() {
+    if (IDBP) return IDBP;
+    IDBP = new Promise(function (res, rej) { var q = indexedDB.open('wingman-files', 1); q.onupgradeneeded = function () { q.result.createObjectStore('f'); }; q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; });
+    return IDBP;
+  }
+  function idbDo(mode, fn) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction('f', mode), rq = fn(t.objectStore('f')); t.oncomplete = function () { res(rq && rq.result); }; t.onerror = function () { rej(t.error); }; }); }); }
+  function passCardHtml(f) {
+    if (f.tracked) return '';
+    var ps = f.pass || [], h = '<div class="card"><span class="label">Boarding pass</span>';
+    ps.forEach(function (x) { h += '<div class="row"><div><div class="t">' + esc(x.name) + '</div><div class="d">Saved on this phone. Works offline.</div></div><div><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button> <button class="btn sm" type="button" data-bpdel="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Remove</button></div></div>'; });
+    if (!ps.length) h += '<div class="note" style="margin:0 0 8px">Add a screenshot or PDF of your boarding pass. At the gate, tap Show for a bright full-screen view with the barcode.</div>';
+    return h + '<label class="btn sm" style="display:inline-flex;cursor:pointer;margin-top:6px">Add boarding pass<input id="bpIn" type="file" accept="application/pdf,image/*" hidden></label><span id="bpMsg" class="note" style="margin-left:8px"></span></div>';
+  }
+  function bindPass(id) {
+    var inp = document.getElementById('bpIn'); if (!inp) return;
+    inp.addEventListener('change', function () {
+      var file = inp.files && inp.files[0]; if (!file) return; var m = document.getElementById('bpMsg');
+      if (file.size > 12 * 1024 * 1024) { m.textContent = 'File is over 12 MB.'; return; }
+      var pid = 'bp' + Date.now().toString(36);
+      idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
+        var f = findFlight(id); if (!f) return; f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); save(); openDetail(id); toast('Boarding pass saved', 'Kept on this phone for offline use.');
+      }, function () { m.textContent = 'Could not save on this phone.'; });
+    });
+  }
+  var WL = null;
+  function closePass() { var v = document.getElementById('passview'); if (v) { var u = v.getAttribute('data-u'); if (u) URL.revokeObjectURL(u); v.remove(); } try { if (WL) { WL.release(); WL = null; } } catch (e) {} }
+  function showPass(fid, pid) {
+    var f = findFlight(fid), x = f && (f.pass || []).filter(function (q) { return q.id === pid; })[0]; if (!x) return;
+    idbDo('readonly', function (st) { return st.get(pid); }).then(function (blob) {
+      if (!blob) { toast('File not on this phone', 'It was added on another device. Add it again here.'); return; }
+      var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(x.type || blob.type), v = document.createElement('div');
+      v.id = 'passview'; v.setAttribute('data-u', u);
+      v.innerHTML = '<div class="pv-bar"><span>' + esc(f.no) + ' &middot; ' + f.from + ' to ' + f.to + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Boarding pass" src="' + u + '"></iframe>' : '<div class="pv-img"><img alt="Boarding pass" src="' + u + '"></div>');
+      document.body.appendChild(v);
+      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { WL = w; }, function () {}); } catch (e) {}
+    }, function () { toast('Could not open the file'); });
+  }
+  function shareFlight(id) {
+    var f = findFlight(id); if (!f) return; var a = AP[f.from], b = AP[f.to], d = effDep(f);
+    var txt = f.no + ' ' + a.n + ' (' + f.from + ') to ' + b.n + ' (' + f.to + ')\n' + dfy(d, a.tz) + ', departs ' + tf(d, a.tz) + ' ' + f.from + ', arrives ' + tf(effArr(f), b.tz) + ' ' + f.to + (f.gate ? '\nGate ' + f.gate : '') + (f.terminal ? ', terminal ' + tlabel(f.terminal) : '');
+    var url = 'https://www.flightaware.com/live/flight/' + encodeURIComponent(f.no);
+    if (navigator.share) { navigator.share({ title: f.no + ' ' + f.from + ' to ' + f.to, text: txt, url: url }).catch(function () {}); return; }
+    var all = txt + '\nLive status: ' + url;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all).then(function () { toast('Copied', 'Flight details are ready to paste.'); }, function () { toast('Could not copy'); }); else toast('Sharing is not available here');
+  }
+  function offlineBar() {
+    var el = document.getElementById('offl');
+    if (!el) { el = document.createElement('div'); el.id = 'offl'; el.textContent = 'Offline. Showing saved flights.'; el.hidden = true; document.body.appendChild(el); }
+    el.hidden = navigator.onLine !== false;
+  }
+  window.addEventListener('online', function () { offlineBar(); pollAll(false); }); window.addEventListener('offline', offlineBar); setTimeout(offlineBar, 800);
+
   /* ---------- flight detail ---------- */
   function detailHtml(f) {
     var a = AP[f.from], b = AP[f.to], s = status(f), d = effDep(f), ar = effArr(f), intl = isIntl(f), st = S.settings;
@@ -1795,8 +1858,9 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       '<dt>Local time here</dt><dd class="mono nowrap">' + tf(d, MY_TZ) + ' ' + df(d, MY_TZ) + '</dd></dl>' +
       (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to My Flights to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to My Flights</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>') + '</div>' +
       (f.notes ? '<div class="card"><span class="label">Notes</span><div style="overflow-wrap:anywhere">' + esc(f.notes) + '</div></div>' : '') +
+      passCardHtml(f) +
       docsCard(f) +
-      '<div class="btns">' + (f.tracked ? '' : '<button class="btn" data-fedit="' + f.id + '">Edit flight</button>') + '<button class="btn danger" data-del="' + f.id + '">' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '</button></div></div></div>';
+      '<div class="btns"><button class="btn" data-fshare="' + f.id + '">Share flight</button>' + (f.tracked ? '' : '<button class="btn" data-fedit="' + f.id + '">Edit flight</button>') + '<button class="btn danger" data-del="' + f.id + '">' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '</button></div></div></div>';
   }
   function docsCard(f) {
     if (f.tracked) return '';
@@ -1841,7 +1905,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
   function openDetail(id) {
     var f = findFlight(id); if (!f) return;
     detail = id; var sh = document.getElementById('sheet'); sh.innerHTML = detailHtml(f); sh.hidden = false;
-    sh.querySelector('.sheet-scroll').scrollTop = 0; tick(); bindDocs(id);
+    sh.querySelector('.sheet-scroll').scrollTop = 0; tick(); bindDocs(id); bindPass(id);
   }
   function closeDetail() { detail = null; document.getElementById('sheet').hidden = true; render(); }
 
@@ -1895,7 +1959,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
     if (!el) return;
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
     if (el.hasAttribute('data-mapwx')) { mapWx = !mapWx; render(); return; }
@@ -1904,6 +1968,10 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     if (el.hasAttribute('data-untrack')) { var uid = el.getAttribute('data-untrack'); S.tracked = S.tracked.filter(function (x) { return x.id !== uid; }); S.alerts = S.alerts.filter(function (x) { return x.fid !== uid; }); save(); liveSel = null; render(); toast('Stopped tracking'); return; }
     if (el.hasAttribute('data-save')) { saveTracked(el.getAttribute('data-save')); return; }
     if (el.hasAttribute('data-fdel')) { var ff = findFlight(detail); if (ff) { ff.files = (ff.files || []).filter(function (x) { return x.id !== el.getAttribute('data-fdel'); }); save(); openDetail(detail); toast('Removed from the flight', 'The file stays in your Drive.'); } return; }
+    if (el.hasAttribute('data-pvclose')) { closePass(); return; }
+    if (el.hasAttribute('data-fshare')) { shareFlight(el.getAttribute('data-fshare')); return; }
+    if (el.hasAttribute('data-bpshow')) { showPass(el.getAttribute('data-f'), el.getAttribute('data-bpshow')); return; }
+    if (el.hasAttribute('data-bpdel')) { var bf = findFlight(el.getAttribute('data-f')), bi = el.getAttribute('data-bpdel'); if (bf) { bf.pass = (bf.pass || []).filter(function (q) { return q.id !== bi; }); idbDo('readwrite', function (st) { return st.delete(bi); }).catch(function () {}); save(); openDetail(bf.id); } return; }
     if (el.hasAttribute('data-fedit')) { openFlightEdit(el.getAttribute('data-fedit')); return; }
     if (el.hasAttribute('data-bedit')) { openBookingEdit(el.getAttribute('data-bedit')); return; }
     if (el.hasAttribute('data-addcat')) { var ak = el.getAttribute('data-addcat'); hydrate(ak, function () { openAddSheet(ak); }); return; }
