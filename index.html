@@ -678,7 +678,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     }).then(gEnsure).then(function (sh) {
       G.sheet = sh.id; G.linked = true; gStore();
       return gFolderSetup().then(function () { return gSyncData(sh); });
-    }).then(function () { G.busy = false; G.at = Date.now(); gSet('ok', ''); if (changed) render(); if (interactive) toast('Synced with Google', G.email); },
+    }).then(function () { G.busy = false; G.at = Date.now(); gSet('ok', ''); if (changed) render(); if (interactive) toast('Synced with Google', G.email); gBackup(false); },
       function (e) { G.busy = false; gSet('err', e.message || 'Sync failed'); if (interactive) toast('Sync problem', e.message || ''); });
     function gSyncData(sh) {
       if (sh.created) { S = { flights: [], alerts: [], passports: [], travellers: [], tracked: [], nextId: 1, settings: S.settings, rev: Date.now() }; persist(); changed = true; return gWrite(); }
@@ -716,7 +716,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
   function pushSync(sub) {
     if (!pushEnabled()) return Promise.resolve();
     var go = sub ? Promise.resolve(sub) : navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); });
-    return go.then(function (sb) { if (!sb) return; return pushPost('/sync', { sub: sb.toJSON ? sb.toJSON() : sb, flights: pushFlights(), settings: S.settings, adbKey: adbKey() }); }).then(function () { PUSHMSG = ''; }, function (e) { PUSHMSG = e.message; });
+    return go.then(function (sb) { if (!sb) return; return pushPost('/sync', { sub: sb.toJSON ? sb.toJSON() : sb, flights: pushFlights(), passports: S.passports.map(function (q) { return { id: q.id, holder: q.holder, country: CN[q.country] || q.country, exp: q.exp }; }), settings: S.settings, adbKey: adbKey() }); }).then(function () { PUSHMSG = ''; }, function (e) { PUSHMSG = e.message; });
   }
   function pushQueue() { if (!pushEnabled()) return; clearTimeout(pushT); pushT = setTimeout(function () { pushSync(); }, 3000); }
   function b64uBytes(b) { var p = (b + '===').slice(0, b.length + (4 - b.length % 4) % 4), raw = atob(p.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); }); }
@@ -743,6 +743,38 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       (pushUrl() && on ? '' : '<div class="f" style="margin:4px 0 8px"><input id="pushurl" type="url" inputmode="url" placeholder="Apps Script web app address" value="' + esc(pushUrl()) + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Apps Script web app address"></div>') +
       '<div class="btns">' + (on ? '<button class="btn primary sm" data-act="pushtest">Send test alert</button><button class="btn sm" data-act="pushoff">Turn off</button>' : '<button class="btn primary sm" data-act="pushon">Turn on push alerts</button>') + '</div></div>';
   }
+  /* ---------- automatic daily backup to Drive + silent reconnect ---------- */
+  var BKK = 'wingman-lastbk', BKEEP = 7;
+  function lastBackup() { try { return +localStorage.getItem(BKK) || 0; } catch (e) { return 0; } }
+  function gBackup(force) {
+    if (!G.linked || !gOk() || !(S.flights.length || S.passports.length)) return Promise.resolve(false);
+    if (!force && Date.now() - lastBackup() < 20 * 3600000) return Promise.resolve(false);
+    var name = 'wingman-backup-' + ldate(Date.now(), MY_TZ) + '.json', file = new File([backupText()], name, { type: 'application/json' });
+    return gFolder().then(function (fid) {
+      var q = "'" + fid + "' in parents and name='" + name + "' and trashed=false";
+      return gApi(DR + '?fields=files(id)&q=' + encodeURIComponent(q)).then(function (r) {
+        var old = (r.files || [])[0];
+        if (old) return gApi('https://www.googleapis.com/upload/drive/v3/files/' + old.id + '?uploadType=media&fields=id', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: file });
+        var fd = new FormData(); fd.append('metadata', new Blob([JSON.stringify({ name: name, parents: [fid] })], { type: 'application/json' })); fd.append('file', file);
+        return gApi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', body: fd });
+      }).then(function () {
+        try { localStorage.setItem(BKK, String(Date.now())); } catch (e) {}
+        var q2 = "'" + fid + "' in parents and name contains 'wingman-backup-' and trashed=false";
+        return gApi(DR + '?fields=files(id,name)&pageSize=100&q=' + encodeURIComponent(q2)).then(function (l) {
+          var fs = (l.files || []).sort(function (a, b) { return a.name < b.name ? 1 : -1; });
+          return Promise.all(fs.slice(BKEEP).map(function (x) { return gToken(false).then(function (t) { return fetch(DR + '/' + x.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } }); }); }));
+        });
+      });
+    }).then(function () { if (view === 'settings' && !detail) render(); return true; }, function () { return false; });
+  }
+  var RETRY = 0;
+  function reconnectOnTap() {
+    if (!G.linked || gOk() || G.busy || Date.now() - RETRY < 45000) return;
+    RETRY = Date.now(); gSync(false);
+  }
+  document.addEventListener('pointerup', reconnectOnTap, true);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && G.linked && !gOk()) { RETRY = 0; } });
+
   function gQueue() {
     if (!G.linked) return; G.dirty = true; clearTimeout(G.timer);
     G.timer = setTimeout(function () { if (gOk()) gSync(false); else gSet('err', 'Tap Sync now to save your changes to Google.'); }, 2500);
@@ -1668,7 +1700,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       pushCard() +
       '<div class="card"><span class="label">Your data</span>' +
       gCard() +
-      '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="btns" style="margin-bottom:6px"><button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
+      '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="d" style="margin:0 0 8px">' + (G.linked ? (lastBackup() ? 'Last automatic backup to Drive: ' + dfy(lastBackup(), MY_TZ) + ' ' + tf(lastBackup(), MY_TZ) + '. Keeps the latest ' + BKEEP + ' days in your WingMan folder.' : 'Signed-in phones back up to your WingMan Drive folder once a day.') : 'Sign in with Google to back up to Drive every day.') + '</div><div class="btns" style="margin-bottom:6px">' + (G.linked ? '<button class="btn sm" data-act="bknow">Back up now</button>' : '') + '<button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
       '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>' +
       '<div class="row"><div><div class="t">Live flight data key</div><div class="d">' + (adbKey() ? 'Saved on this phone only. Search, delays, gates and live position use this key.' : 'Paste your AeroDataBox key for live flight search and status.') + '</div></div><span class="pill ' + (adbKey() ? 'ok' : 'warn') + '">' + (adbKey() ? 'Set' : 'Needed') + '</span></div>' +
       '<div class="f" style="margin:4px 0 8px"><input id="adbkey" type="password" placeholder="Paste key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flight data key"></div><div class="btns"><button class="btn primary sm" data-act="savekey">Save key</button>' + (adbKey() ? '<button class="btn sm" data-act="clearkey">Remove key</button>' : '') + '</div>' +
@@ -1752,9 +1784,9 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       save(); openDetail(id); toast('Flight saved', f.no + ' ' + f.from + ' to ' + f.to); housekeeping();
     });
   }
+  function backupText() { return JSON.stringify({ app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, settings: S.settings, nextId: S.nextId } }); }
   function exportData() {
-    var o = { app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, settings: S.settings, nextId: S.nextId } };
-    var txt = JSON.stringify(o), name = 'wingman-backup-' + new Date().toISOString().slice(0, 10) + '.json', file;
+    var txt = backupText(), name = 'wingman-backup-' + new Date().toISOString().slice(0, 10) + '.json', file;
     try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'WingMan backup' }).catch(function () {}); return; }
     var u = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
@@ -2014,6 +2046,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     else if (act === 'gsignin' || act === 'gsync') gSync(true);
     else if (act === 'gsignout') gOut();
     else if (act === 'savekey') { var kv = (document.getElementById('adbkey') || {}).value; kv = (kv || '').trim(); if (kv) { try { localStorage.setItem(ADBK, kv); } catch (x) {} LIVE = {}; SR = {}; render(); pollAll(true); toast('Key saved', 'Flight search and status now use live data.'); } }
+    else if (act === 'bknow') { if (!gOk()) { gSync(true).then(function () { return gBackup(true); }).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed'); }); } else gBackup(true).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed', ok ? 'Saved in your WingMan folder.' : 'Check your connection.'); }); }
     else if (act === 'export') exportData();
     else if (act === 'import') { var imf = document.getElementById('impFile'); if (imf) imf.click(); }
     else if (act === 'pushon') pushOn();

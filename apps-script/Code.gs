@@ -148,11 +148,19 @@ function runDevice(rec, now) {
     }
     mine = mine.concat(reminders(f, st, rec.settings || {}, now)); mine.forEach(function (c) { c.fid = f.id; pushes.push(c); });
   });
+  rec.pp = rec.pp || {}; var ppLive = {};
+  (rec.passports || []).forEach(function (p) {
+    var t = Date.parse(p.exp + 'T00:00:00Z'); if (isNaN(t)) return; var d = Math.ceil((t - now) / 86400000); if (d < 0) return;
+    var mark = [30, 90, 183, 270].filter(function (m) { return d <= m; })[0]; if (!mark) return;
+    var key = 'pp:' + p.id + ':' + mark; ppLive[key] = 1; if (rec.pp[key]) return;
+    pushes.push({ fid: 'pp', k: key, title: 'Passport expires in ' + (d >= 60 ? Math.round(d / 30) + ' months' : d + ' days'), body: p.holder + '\u2019s ' + p.country + ' passport expires ' + p.exp + '. Many countries want 6 months left on arrival.', pp: key });
+  });
   var gone = false;
   pushes.forEach(function (c) {
-    var k = c.fid + c.k; if (rec.sent[k] || gone) return; rec.sent[k] = now;
+    var k = c.fid + c.k; if (c.pp ? rec.pp[c.pp] : rec.sent[k]) return; if (gone) return; if (c.pp) rec.pp[c.pp] = now; else rec.sent[k] = now;
     var r = sendPush(rec.sub, { title: c.title, body: c.body, tag: k, url: '#alerts' }); if (r.getResponseCode() === 404 || r.getResponseCode() === 410) gone = true;
   });
+  Object.keys(rec.pp).forEach(function (k) { if (!ppLive[k] && now - rec.pp[k] > 400 * 86400000) delete rec.pp[k]; });
   Object.keys(rec.sent).forEach(function (k) { if (now - rec.sent[k] > 5 * 86400000) delete rec.sent[k]; });
   return gone;
 }
@@ -173,7 +181,8 @@ function doPost(e) {
       if (b.adbKey) props.setProperty('ADB_KEY', String(b.adbKey));
       var flights = (Array.isArray(b.flights) ? b.flights : []).slice(0, 20).map(function (f) { return { id: String(f.id), no: String(f.no), from: String(f.from), to: String(f.to), dep: +f.dep, arr: +f.arr, tz: String(f.tz || 'UTC'), fromName: String(f.fromName || f.from), toName: String(f.toName || f.to), intl: !!f.intl, delay: +f.delay || 0, gate: String(f.gate || ''), terminal: String(f.terminal || ''), cancelled: !!f.cancelled }; });
       var old = (rec && rec.st) || {}, st = {}; flights.forEach(function (f) { if (old[f.id]) st[f.id] = old[f.id]; });
-      props.setProperty(k, JSON.stringify({ sub: sub, flights: flights, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {} }));
+      var pps = (Array.isArray(b.passports) ? b.passports : []).slice(0, 12).map(function (p) { return { id: String(p.id), holder: String(p.holder || '').slice(0, 60), country: String(p.country || '').slice(0, 40), exp: String(p.exp || '').slice(0, 10) }; });
+      props.setProperty(k, JSON.stringify({ sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
       return out({ ok: true, flights: flights.length });
     }
     if (b.action === '/test') {
