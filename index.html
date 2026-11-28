@@ -513,6 +513,16 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 #passview .pv-img { flex: 1; overflow: auto; display: grid; place-items: center; padding: 10px; }
 #passview .pv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
 #offl { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+
+/* ---- icon tools in flight sheet header ---- */
+.sheet-top .pill { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.sheet-top .btn.sm { flex: none; }
+.itools { display: flex; gap: 4px; flex: none; }
+.ibtn { all: unset; box-sizing: border-box; width: 40px; height: 36px; display: grid; place-items: center; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.ibtn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ibtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ibtn.dng { color: var(--bad, #D6352B); }
+.ibtn.armed { width: auto; padding: 0 10px; background: var(--bad, #D6352B); border-color: transparent; color: #fff; font: 700 12px var(--f-body); }
 </style>
 
 <header class="top gut"><div id="top"></div></header>
@@ -1874,7 +1884,9 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       tl += '<li class="' + cls + '"><span>' + x[0] + '</span><span class="tt">' + df(x[1], x[2]) + ' ' + tf(x[1], x[2]) + '</span></li>';
     });
     var delayTxt = f.delay ? ' <span class="pill warn" style="margin-left:6px">+' + f.delay + 'm</span>' : '';
-    return '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" data-act="back">Back</button><span class="pill ' + s[1] + '">' + s[0] + '</span></div></div><div class="sheet-scroll gut"><div class="sheet-in">' +
+    var IC = { share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>', edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4"/></svg>', del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>' };
+    var tools = '<div class="itools"><button class="ibtn" type="button" data-fshare="' + f.id + '" aria-label="Share flight" title="Share">' + IC.share + '</button>' + (f.tracked ? '' : '<button class="ibtn" type="button" data-fedit="' + f.id + '" aria-label="Edit flight" title="Edit">' + IC.edit + '</button>') + '<button class="ibtn dng" type="button" data-del="' + f.id + '" aria-label="' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '" title="' + (f.tracked ? 'Stop tracking' : 'Delete') + '">' + IC.del + '</button></div>';
+    return '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" data-act="back">Back</button><span class="pill ' + s[1] + '">' + s[0] + '</span>' + tools + '</div></div><div class="sheet-scroll gut"><div class="sheet-in">' +
       '<div class="pass"><div class="pass-top"><div class="label">' + esc(f.airline || 'Flight') + ' &middot; ' + esc(f.no) + ' &middot; ' + dfy(d, a.tz) + '</div>' +
       '<div class="pass-route"><div><div class="code">' + f.from + '</div><div class="city">' + a.n + '</div></div><div class="mid">' + PLANE + '<span>' + dur(f.dep, f.arr) + '</span></div><div class="end"><div class="code">' + f.to + '</div><div class="city">' + b.n + '</div></div></div>' +
       '<div class="times"><div><div class="label">Departs</div><div class="big">' + tf(d, a.tz) + delayTxt + '</div></div><div class="r"><div class="label">Arrives</div><div class="big">' + tf(ar, b.tz) + '</div></div></div></div>' +
@@ -1892,7 +1904,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       (f.notes ? '<div class="card"><span class="label">Notes</span><div style="overflow-wrap:anywhere">' + esc(f.notes) + '</div></div>' : '') +
       passCardHtml(f) +
       docsCard(f) +
-      '<div class="btns"><button class="btn" data-fshare="' + f.id + '">Share flight</button>' + (f.tracked ? '' : '<button class="btn" data-fedit="' + f.id + '">Edit flight</button>') + '<button class="btn danger" data-del="' + f.id + '">' + (f.tracked ? 'Stop tracking' : 'Delete flight') + '</button></div></div></div>';
+      '</div></div>';
   }
   function docsCard(f) {
     if (f.tracked) return '';
@@ -2032,6 +2044,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     }
     if (el.hasAttribute('data-del')) {
       if (el.getAttribute('data-armed') || el.classList.contains('bpdel')) { var id = el.getAttribute('data-del'); S.flights = S.flights.filter(function (x) { return x.id !== id; }); S.tracked = S.tracked.filter(function (x) { return x.id !== id; }); S.alerts = S.alerts.filter(function (x) { return x.fid !== id; }); save(); closeDetail(); toast('Flight removed'); }
+      else if (el.classList.contains('ibtn')) { el.setAttribute('data-armed', '1'); el.classList.add('armed'); var ih = el.innerHTML; el.innerHTML = '<b>Delete?</b>'; setTimeout(function () { if (el.isConnected && el.classList.contains('armed')) { el.classList.remove('armed'); el.removeAttribute('data-armed'); el.innerHTML = ih; } }, 3500); }
       else { el.setAttribute('data-armed', '1'); el.textContent = 'Tap again to delete'; }
       return;
     }
