@@ -395,10 +395,13 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .hero-route .line { background: none; border-top: 2px dotted color-mix(in srgb, var(--bg) 40%, transparent); height: 0; width: 26px; }
 .hero .ab { height: 20px; font-size: 10px; margin-right: 6px; }
 .ab { position: relative; overflow: hidden; }
-.ab .abi { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; display: none; }
-.ab.has { background: #fff !important; min-width: 30px; height: 30px; padding: 0; border-radius: 9px; }
+.ab .abi { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); object-fit: contain; display: none; filter: url(#lcd); }
+.ab.has { background: transparent !important; min-width: 28px; height: 28px; padding: 0; border-radius: 0; }
 .ab.has .abi { display: block; } .ab.has .abt { visibility: hidden; }
 .hero .ab.has { height: 26px; min-width: 26px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ab .abi { filter: url(#lcw); } }
+:root[data-theme="dark"] .ab .abi { filter: url(#lcw); }
+:root .hero .ab .abi { filter: url(#lcw); }
 .pp { --pc: #17284F; --pg: #D6B25E; position: relative; border-radius: 16px; padding: 16px; margin-bottom: 12px; color: #F4EBD0; overflow: hidden; border: 1.5px solid transparent;
   background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 88%, #fff 12%), var(--pc)) padding-box, conic-gradient(from 200deg, #8fd3ff, #ffc2e2, #ffe9a8, #b5ffd6, #8fd3ff) border-box; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 .pp::after { content: ""; position: absolute; right: -44px; top: -44px; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pg) 24%, transparent), transparent 70%); pointer-events: none; }
@@ -508,6 +511,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 <button class="fab" id="fab" data-fab type="button" aria-label="Add flight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="square" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg></button>
 <nav class="tabs" aria-label="Main"><div class="tabs-in" id="tabs"></div></nav>
 <div class="toast" id="toast" role="status" hidden></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><filter id="lcw" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.7 -5.72 -0.58 0 7.04" result="m"/><feComposite in="m" in2="SourceGraphic" operator="in" result="k"/><feColorMatrix in="k" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0"/></filter><filter id="lcd" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.7 -5.72 -0.58 0 7.04" result="m"/><feComposite in="m" in2="SourceGraphic" operator="in" result="k"/><feColorMatrix in="k" type="matrix" values="0 0 0 0 0.08  0 0 0 0 0.13  0 0 0 0 0.24  0 0 0 1 0"/></filter></defs></svg>
 <div id="splash" aria-hidden="true"><div class="sp"><i></i><i></i><i></i><img alt="" src="icons/logo.png"></div><b>WINGMAN</b></div>
 <script>(function(){var t=Date.now(),el=document.getElementById('splash');function out(){var w=Math.max(0,2000-(Date.now()-t));setTimeout(function(){el.className='out';setTimeout(function(){el.remove()},500)},w)}if(document.readyState==='complete')out();else window.addEventListener('load',out);setTimeout(function(){if(el.parentNode){el.className='out'}},4500);el.addEventListener('click',function(){el.className='out'})})();</script>
 <div class="sheet" id="sheet" hidden></div>
