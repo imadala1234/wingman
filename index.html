@@ -546,6 +546,10 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .bp-end b { font-size: 34px; }
 .bp-main { padding: 4px 14px 10px; }
 .bp-bot { padding: 8px 14px 10px; }
+
+.ibtn.sm { width: 32px; height: 32px; } .ibtn.sm svg { width: 16px; height: 16px; }
+.row.pk { padding: 2px 0; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 </style>
 
 <header class="top gut"><div id="top"></div></header>
@@ -1302,7 +1306,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     if (at.s && (!f.arr || Math.abs(at.s - f.arr) < 12 * 3600000)) f.arr = at.s;
     f.delay = dt.s && dt.r ? Math.round((dt.r - dt.s) / 60000) : 0;
     f.adelay = at.s && at.r ? Math.round((at.r - at.s) / 60000) : null;
-    if (d.terminal) f.terminal = d.terminal; if (d.gate) f.gate = d.gate;
+    if (d.terminal) f.terminal = d.terminal; if (d.gate) f.gate = d.gate; if (d.checkInDesk) f.desk = String(d.checkInDesk);
     if (a.terminal) f.aterm = a.terminal; if (a.gate) f.agate = a.gate;
     f.st = x.status || ''; f.cancelled = /cancel/i.test(f.st);
     var l = x.location;
@@ -1676,6 +1680,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
   function addView() {
     var trips = []; S.flights.forEach(function (f) { if (trips.indexOf(f.trip) < 0) trips.push(f.trip); });
     var h = head('Enter details', { close: true }) + '<section class="section"><form id="addForm" novalidate>';
+    h += importCard();
     h += '<fieldset><legend>Flight</legend>' +
       '<div class="f"><label for="airline">Airline</label><input id="airline" name="airline" placeholder="Qantas" autocomplete="off"></div>' +
       '<div class="f"><label for="no">Flight number *</label><input id="no" name="no" class="caps" placeholder="QF520" autocomplete="off"></div>' +
@@ -1828,7 +1833,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       save(); openDetail(id); toast('Flight saved', f.no + ' ' + f.from + ' to ' + f.to); housekeeping();
     });
   }
-  function backupText() { return JSON.stringify({ app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, settings: S.settings, nextId: S.nextId } }); }
+  function backupText() { return JSON.stringify({ app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, packing: S.packing || {}, settings: S.settings, nextId: S.nextId } }); }
   function exportData() {
     var txt = backupText(), name = 'wingman-backup-' + new Date().toISOString().slice(0, 10) + '.json', file;
     try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
@@ -1842,7 +1847,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       try {
         var o = JSON.parse(fr.result), st = o && o.state; if (!o || o.app !== 'wingman' || !st || !Array.isArray(st.flights)) throw new Error('This is not a WingMan backup.');
         ['flights', 'tracked', 'alerts', 'passports', 'travellers'].forEach(function (k) { S[k] = Array.isArray(st[k]) ? st[k] : []; });
-        S.airports = st.airports || {}; if (st.settings) S.settings = Object.assign({}, S.settings, st.settings); S.nextId = Math.max(S.nextId || 1, st.nextId || 1); S.sample = false;
+        S.airports = st.airports || {}; S.packing = st.packing || {}; if (st.settings) S.settings = Object.assign({}, S.settings, st.settings); S.nextId = Math.max(S.nextId || 1, st.nextId || 1); S.sample = false;
         save(); toast('Backup restored', S.flights.length + ' flights, ' + S.passports.length + ' passports.'); setTimeout(function () { location.reload(); }, 900);
       } catch (e) { toast('Could not restore', e.message); }
     };
@@ -1903,6 +1908,170 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
   }
   window.addEventListener('online', function () { offlineBar(); pollAll(false); }); window.addEventListener('offline', offlineBar); setTimeout(offlineBar, 800);
 
+  /* ---------- import booking email, packing list, getting to the airport, airport card ---------- */
+  var MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function hav(a, b, c, d) { var R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180, q = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(q)); }
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function findDate(t) {
+    var m = /(\d{1,2})(?:st|nd|rd|th)?[\s\-\/]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?[\s\-\/]*(\d{4}|\d{2}(?!\d))?/i.exec(t);
+    var m2 = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/i.exec(t);
+    var m3 = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(t), m4 = /\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/.exec(t), cand = [];
+    if (m) cand.push({ i: m.index, mo: MON[m[2].toLowerCase()], d: +m[1], y: m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : 0 });
+    if (m2) cand.push({ i: m2.index, mo: MON[m2[1].toLowerCase()], d: +m2[2], y: m2[3] ? +m2[3] : 0 });
+    if (m3) cand.push({ i: m3.index, mo: +m3[2] - 1, d: +m3[3], y: +m3[1] });
+    if (m4) cand.push({ i: m4.index, mo: +m4[2] - 1, d: +m4[1], y: +m4[3] });
+    cand.sort(function (a, b) { return a.i - b.i; }); var c = cand[0]; if (!c || c.d < 1 || c.d > 31) return null;
+    if (!c.y) { var now = new Date(), y = now.getFullYear(); if (Date.UTC(y, c.mo, c.d) < now.getTime() - 86400000) y++; c.y = y; }
+    return c.y + '-' + pad2(c.mo + 1) + '-' + pad2(c.d);
+  }
+  function findDateIdx(t) {
+    var re = /(\d{1,2}(?:st|nd|rd|th)?[\s\-\/]+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b20\d{2}-\d{2}-\d{2}\b)/i, m = re.exec(t);
+    if (!m) return -1; var pre = /(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s*$/i.exec(t.slice(0, m.index)); return pre ? pre.index : m.index;
+  }
+  function findTimes(t) {
+    var out = [], re = /\b(\d{1,2})[:.](\d{2})\s?(am|pm)?\b/gi, m;
+    while ((m = re.exec(t))) { var h = +m[1], mi = +m[2]; if (mi > 59 || h > 24) continue; if (m[3]) { var pm = m[3].toLowerCase() === 'pm'; if (h === 12) h = pm ? 12 : 0; else if (pm) h += 12; } if (h > 23) continue; out.push(pad2(h) + ':' + pad2(mi)); }
+    return out;
+  }
+  function parseBooking(text) {
+    var T = String(text || '').replace(/\r/g, '\n').replace(/[ \t ]+/g, ' '), out = { ref: '', tickets: [], pax: [], segs: [] };
+    var pr = /(?:booking|reservation|confirmation|record locator|PNR|reference|itinerary)[^A-Za-z0-9\n]{0,30}\b([A-Z0-9]{6})\b/gi, m;
+    while ((m = pr.exec(T))) { if (/[A-Z]/i.test(m[1]) && /\d|[A-Z]/.test(m[1]) && !/^(RESERV|BOOKIN|CONFIR|DETAIL|NUMBER|SUMMAR)$/i.test(m[1])) { out.ref = m[1].toUpperCase(); break; } }
+    var tk = /\b(\d{3})[ -]?(\d{10})\b/g; while ((m = tk.exec(T))) out.tickets.push(m[1] + ' ' + m[2]);
+    var pn = /\b([A-Z][A-Z'\-]{1,})\/([A-Z][A-Z' \-]{1,}?)(?:\s+(?:MR|MRS|MS|MISS|MSTR|MASTER|DR))?\b/g;
+    while ((m = pn.exec(T))) { var nm = (m[2].trim() + ' ' + m[1]).toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }); if (out.pax.indexOf(nm) < 0) out.pax.push(nm); }
+    var pt = /\b(?:Mr|Mrs|Ms|Miss|Mstr|Master|Dr)\.?\s+([A-Z][a-z'\-]+(?:\s+[A-Z][a-z'\-]+){1,2})\b/g;
+    while ((m = pt.exec(T))) { if (out.pax.indexOf(m[1]) < 0) out.pax.push(m[1]); }
+    var fr = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/g, pos = [], seen = {};
+    while ((m = fr.exec(T))) {
+      var cd = m[1], num = m[2], known = ACOL[cd] || /(?:flight|flt)[\s:#]*$/i.test(T.slice(Math.max(0, m.index - 12), m.index));
+      if (!known || num.length < 2 || /^0/.test(num) && num.length < 3) continue; var key = cd + num + '@' + Math.floor(m.index / 400); if (seen[cd + num]) continue; seen[cd + num] = 1; pos.push({ i: m.index, no: cd + num, cd: cd });
+    }
+    function startOf(q) { var w = T.slice(Math.max(0, q.i - 70), q.i), dm = findDateIdx(w); return dm < 0 ? q.i : Math.max(0, q.i - 70) + dm; }
+    pos.forEach(function (q, k) {
+      var a = k === 0 ? Math.max(0, startOf(q) - 100) : startOf(q), b = k + 1 < pos.length ? startOf(pos[k + 1]) : Math.min(T.length, q.i + 700), blk = T.slice(a, b), after = T.slice(q.i, b);
+      var codes = [], cr = /\b([A-Z]{3})\b/g, cm; while ((cm = cr.exec(blk))) { if (AP[cm[1]] && codes.indexOf(cm[1]) < 0) codes.push(cm[1]); }
+      var par = /\(([A-Z]{3})\)/g, pc = []; while ((cm = par.exec(blk))) if (pc.indexOf(cm[1]) < 0) pc.push(cm[1]);
+      var cc = pc.length >= 2 ? pc : codes, tm = findTimes(after).length >= 2 ? findTimes(after) : findTimes(blk), dt = findDate(blk);
+      out.segs.push({ no: q.no, cd: q.cd, from: cc[0] || '', to: cc[1] || '', date: dt, t1: tm[0] || '', t2: tm[1] || '' });
+    });
+    return out;
+  }
+  var IMP = null;
+  function impSegState(g) { return g.from && g.to && AP[g.from] && AP[g.to] && g.date && g.t1 && g.t2 ? 'ok' : 'live'; }
+  function impRender() {
+    var o = document.getElementById('impOut'); if (!o) return;
+    if (!IMP || !IMP.segs.length) { o.innerHTML = '<div class="note" style="margin-top:8px">I could not find a flight in that text. Paste the part with the flight number, date and times, or use the form below.</div>'; return; }
+    o.innerHTML = '<div style="margin-top:10px">' + IMP.segs.map(function (g, i) {
+      var st = impSegState(g), line = g.from && g.to ? g.from + ' to ' + g.to : 'route to be looked up';
+      return '<label class="chkrow"><input type="checkbox" data-impsel="' + i + '" checked><span><b>' + esc(g.no) + '</b> &middot; ' + esc(line) + '<br><span class="note">' + (g.date ? g.date : 'date missing') + (g.t1 ? ' ' + g.t1 : '') + (g.t2 ? ' to ' + g.t2 : '') + (st === 'live' ? (adbKey() ? ' &middot; missing details will come from live data' : ' &middot; add your live data key in Settings, or finish in the form below') : '') + '</span></span></label>';
+    }).join('') + '<div class="note" style="margin:8px 0">' + (IMP.ref ? 'Booking reference <b>' + esc(IMP.ref) + '</b>. ' : '') + (IMP.pax.length ? 'Passengers: ' + esc(IMP.pax.join(', ')) + '. ' : '') + (IMP.tickets.length ? 'Ticket ' + esc(IMP.tickets[0]) + '.' : '') + '</div><div class="btns"><button class="btn primary sm" type="button" data-act="impadd">Add selected flights</button></div><div class="err" id="impErr" role="alert"></div></div>';
+  }
+  function impBuild(g, trip) {
+    var okSeg = impSegState(g) === 'ok';
+    function fin(fl) {
+      fl.id = 'f' + (S.nextId++); fl.tracked = false; delete fl.key; fl.trip = trip || (AP[fl.to].n + ' trip'); fl.ref = IMP.ref || ''; fl.ticket = IMP.tickets[0] || ''; fl.seat = '';
+      fl.pax = IMP.pax.map(function (n) { var low = n.toLowerCase(), hit = S.travellers.filter(function (t) { return t.name.toLowerCase() === low || low.split(' ').every(function (w) { return t.name.toLowerCase().indexOf(w) >= 0; }); })[0]; return hit ? hit.name : n; });
+      fl.delay = 0; fl.notes = ''; return fl;
+    }
+    if (okSeg) {
+      var dep = L(g.date + ' ' + g.t1, AP[g.from].tz), arr = L(g.date + ' ' + g.t2, AP[g.to].tz), want = hav(AP[g.from].la, AP[g.from].lo, AP[g.to].la, AP[g.to].lo) / 800 * 3600000 + 1800000, k = 0;
+      while (arr <= dep || (arr - dep < want * 0.5 && k < 3)) { arr += 86400000; k++; }
+      var fl = { airline: (ACOLN[g.cd] || g.cd), no: g.no, from: g.from, to: g.to, dep: dep, arr: arr };
+      return Promise.resolve(fin(fl));
+    }
+    if (!adbKey() || !g.date) return Promise.resolve(null);
+    return adb('/flights/number/' + encodeURIComponent(g.no) + '/' + g.date + '?withAircraftImage=false&withLocation=false').then(function (j) {
+      var arr = Array.isArray(j) ? j : [], x = arr.filter(function (q) { return !g.from || (q.departure && q.departure.airport && String(q.departure.airport.iata).toUpperCase() === g.from); })[0]; if (!x) return null;
+      var fl = adbToFlight(x, g.date); if (!fl) return null; var cp = JSON.parse(JSON.stringify(fl)); delete LIVEF[fl.key]; keepAps(cp); return fin(cp);
+    }, function () { return null; });
+  }
+  var ACOLN = { QF: 'Qantas', VA: 'Virgin Australia', JQ: 'Jetstar', SQ: 'Singapore Airlines', EK: 'Emirates', AI: 'Air India', QR: 'Qatar Airways', MH: 'Malaysia Airlines', TR: 'Scoot', NZ: 'Air New Zealand', CX: 'Cathay Pacific', TG: 'Thai Airways', AK: 'AirAsia', D7: 'AirAsia X', EY: 'Etihad', BA: 'British Airways', '6E': 'IndiGo' };
+  function importAdd() {
+    var err = document.getElementById('impErr'), boxes = Array.prototype.filter.call(document.querySelectorAll('[data-impsel]'), function (b) { return b.checked; });
+    if (!boxes.length) { err.textContent = 'Select at least one flight.'; return; } err.textContent = 'Adding…';
+    var segs = boxes.map(function (b) { return IMP.segs[+b.getAttribute('data-impsel')]; }), trip = '';
+    Promise.all(segs.map(function (g) { return impBuild(g, trip); })).then(function (fl) {
+      var good = fl.filter(Boolean), bad = segs.filter(function (g, i) { return !fl[i]; });
+      var tn = good.length ? AP[good[0].to].n + ' trip' : ''; good.forEach(function (f) { f.trip = tn; S.flights.push(f); });
+      if (good.length) { save(); housekeeping(); }
+      if (bad.length) {
+        err.textContent = (good.length ? good.length + ' added. ' : '') + 'Could not read ' + bad.map(function (g) { return g.no; }).join(', ') + '. Fill it in with the form below.';
+        var g = bad[0], set = function (id, v) { var e = document.getElementById(id); if (e && v) e.value = v; };
+        set('no', g.no); set('from', g.from); set('to', g.to); set('depd', g.date); set('dept', g.t1); set('arrt', g.t2); set('ref', IMP.ref); set('ticket', IMP.tickets[0]); set('pax', IMP.pax.join(', '));
+        if (good.length) setTimeout(function () { go('flights'); }, 1400);
+      } else { go('flights'); toast(good.length > 1 ? good.length + ' flights added' : 'Flight added', good.map(function (f) { return f.no; }).join(', ')); }
+    });
+  }
+  function importCard() {
+    return '<div class="card"><span class="label">Import from an email</span><div class="note" style="margin:0 0 4px">Paste a booking confirmation. WingMan picks out the flights, booking reference, ticket number and passengers. Nothing leaves your phone except an optional live lookup.</div><div class="f"><textarea id="impTxt" rows="4" placeholder="Paste the confirmation email here" aria-label="Booking email text"></textarea></div><div class="btns"><button class="btn sm" type="button" data-act="impread">Read booking</button></div><div id="impOut"></div></div>';
+  }
+
+  /* packing list */
+  function packSuggest(f) {
+    var out = ['Passport, valid for 6 months or more', 'Boarding pass or e-ticket', 'Phone, charger and power bank', 'Wallet and cards', 'Medications in your carry-on', 'Toothbrush and toiletries', 'A change of clothes in your carry-on'];
+    var A = AP[f.from], B = AP[f.to], hrs = (f.arr - f.dep) / 3600000;
+    if (A.c !== B.c) out.push('Visa or arrival card sorted', 'Travel insurance details', 'Local currency or a travel card', 'Power adapter for ' + B.n, 'eSIM or roaming plan');
+    if (hrs >= 6) out.push('Neck pillow and earphones', 'Empty water bottle', 'Moisturiser and lip balm');
+    var w = wxLive(B.n && f.to, f.arr); if (!w) { try { wx(f.to, f.arr); } catch (e) {} }
+    if (w) { if (w.t <= 12) out.push('Warm jacket'); if (w.t <= 4) out.push('Gloves and scarf'); if (w.t >= 28) out.push('Sunscreen, hat and sunglasses'); if (w.c === 'Showers' || w.c === 'Thunderstorms') out.push('Umbrella or rain jacket'); }
+    var tf2 = S.flights.filter(function (x) { return x.trip === f.trip; }).sort(function (a, b) { return a.dep - b.dep; }), nights = Math.round((tf2[tf2.length - 1].dep - tf2[0].arr) / 86400000);
+    if (nights >= 2) out.push('Clothes for ' + nights + ' nights'); if (nights >= 7) out.push('Laundry bag');
+    return out;
+  }
+  function packList(f) { S.packing = S.packing || {}; var k = f.trip; if (!S.packing[k]) S.packing[k] = { items: [], gen: 0 }; return S.packing[k]; }
+  function packFill(f, force) {
+    var pl = packList(f); if (pl.gen && !force) return; var have = pl.items.map(function (i) { return i.t; });
+    packSuggest(f).forEach(function (t) { if (have.indexOf(t) < 0) pl.items.push({ id: 'k' + (S.nextId++), t: t, d: false }); }); pl.gen = Date.now();
+  }
+  function packCard(f) {
+    if (f.tracked) return ''; var pl = S.packing && S.packing[f.trip]; var items = pl ? pl.items : [], done = items.filter(function (i) { return i.d; }).length;
+    var h = items.map(function (i) { return '<div class="row pk"><label class="chkrow" style="flex:1;min-width:0"><input type="checkbox" data-pk="' + esc(i.id) + '" data-f="' + esc(f.id) + '"' + (i.d ? ' checked' : '') + '><span' + (i.d ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>' + esc(i.t) + '</span></label><button class="ibtn sm" type="button" data-pkdel="' + esc(i.id) + '" data-f="' + esc(f.id) + '" aria-label="Remove ' + esc(i.t) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'; }).join('');
+    if (!items.length) h = '<div class="note" style="margin:0 0 8px">A starter list based on this trip, its length and the forecast at ' + esc(AP[f.to].n) + '.</div>';
+    h += '<div class="f" style="margin-top:8px"><input id="pkNew" placeholder="Add an item" aria-label="Add an item" autocomplete="off"></div><div class="btns" style="margin-top:8px"><button class="btn sm" type="button" data-pkadd="' + esc(f.id) + '">Add</button><button class="btn sm" type="button" data-pksug="' + esc(f.id) + '">' + (items.length ? 'Suggest more' : 'Make my list') + '</button></div>';
+    return accSec('dpack', 'Packing list', items.length ? done + ' of ' + items.length + ' packed' : 'Not started', h);
+  }
+
+  /* getting to the airport */
+  var LEAVE = {};
+  function arriveBy(f) { var T = S.settings || {}; return effDep(f) - ((T.leaveMins || 120) + (isIntl(f) ? 90 : 0)) * 60000; }
+  function leaveCard(f) {
+    if (f.tracked || effDep(f) < Date.now() - 3600000 || effDep(f) > Date.now() + 36 * 3600000) return '';
+    var A = AP[f.from], ab = arriveBy(f), lv = LEAVE[f.id], body = '<div class="row" style="border-top:0"><div><div class="t">Be at ' + esc(A.n) + ' airport by ' + tf(ab, A.tz) + '</div><div class="d">' + ((S.settings || {}).leaveMins || 120) + ' min before departure' + (isIntl(f) ? ', plus 90 min for an international flight' : '') + '.</div></div></div>';
+    if (lv && lv.err) body += '<div class="note" style="margin:6px 0">' + esc(lv.err) + '</div>';
+    if (lv && lv.min) body += '<div class="row"><div><div class="t">Leave by ' + tf(ab - lv.min * 60000, A.tz) + '</div><div class="d">Drive about ' + lv.min + ' min (' + lv.km + ' km), with a 25% allowance for traffic and parking. Estimated from the road route, not live traffic.</div></div></div>';
+    body += '<div class="btns" style="margin-top:8px"><button class="btn sm primary" type="button" data-leavego="' + esc(f.id) + '">' + (lv && lv.min ? 'Update from my location' : 'Estimate my drive') + '</button><a class="btn sm" href="https://maps.apple.com/?daddr=' + A.la + ',' + A.lo + '&dirflg=d" target="_blank" rel="noopener">Open directions</a></div>';
+    return accSec('dleave', 'Getting to the airport', 'Be there by ' + tf(ab, A.tz), body, true);
+  }
+  function leaveGo(id) {
+    var f = findFlight(id); if (!f) return; var A = AP[f.from];
+    if (!navigator.geolocation) { LEAVE[id] = { err: 'Location is not available on this device.' }; openDetail(id); return; }
+    LEAVE[id] = { err: 'Finding your location…' }; openDetail(id);
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var la = pos.coords.latitude, lo = pos.coords.longitude, straight = hav(la, lo, A.la, A.lo);
+      function done(min, km, note) { LEAVE[id] = { min: Math.max(5, Math.round(min * 1.25 / 5) * 5), km: Math.round(km), err: note || '' }; if (detail === id) openDetail(id); }
+      fetch('https://router.project-osrm.org/route/v1/driving/' + lo + ',' + la + ';' + A.lo + ',' + A.la + '?overview=false').then(function (x) { if (!x.ok) throw 0; return x.json(); }).then(function (j) {
+        var rt = j && j.routes && j.routes[0]; if (!rt) throw 0; done(rt.duration / 60, rt.distance / 1000);
+      }, function () { done(straight * 1.3 / 45 * 60, straight * 1.3, 'Route service unavailable. This is a rough estimate from the straight-line distance.'); });
+    }, function (e) { LEAVE[id] = { err: e && e.code === 1 ? 'Location is switched off for WingMan. Allow it in the iPhone Settings, or tap Open directions.' : 'Could not get your location.' }; if (detail === id) openDetail(id); }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 });
+  }
+
+  /* airport card */
+  var APINFO = {};
+  function airportInfo(code) {
+    if (APINFO[code] !== undefined || !adbKey()) return; APINFO[code] = null;
+    adb('/airports/iata/' + code).then(function (j) { if (j) { APINFO[code] = j; if (detail && findFlight(detail) && findFlight(detail).from === code) openDetail(detail); } }, function () {});
+  }
+  function airportCard(f) {
+    if (f.tracked && !f.from) return ''; var A = AP[f.from], info = APINFO[f.from]; airportInfo(f.from);
+    var u = (info && info.urls) || {}, ab = arriveBy(f), rows = '';
+    rows += '<div class="row" style="border-top:0"><div><div class="t">' + esc((info && (info.fullName || info.shortName)) || (A.n + ' (' + f.from + ')')) + '</div><div class="d">Local time ' + tf(Date.now(), A.tz) + '</div></div></div>';
+    rows += '<dl class="kv"><dt>Terminal</dt><dd class="mono">' + esc(f.terminal ? tlabel(f.terminal) : 'Not published yet') + '</dd><dt>Check-in</dt><dd class="mono">' + esc(f.desk || 'Not published yet') + '</dd><dt>Gate</dt><dd class="mono">' + esc(f.gate || 'TBA') + '</dd><dt>Arrive by</dt><dd class="mono">' + tf(ab, A.tz) + '</dd></dl>';
+    rows += '<div class="note" style="margin:8px 0">Security and immigration queue times are not available from a live source. Check the airport website before you leave.</div><div class="btns">' +
+      (u.webSite ? '<a class="btn sm" href="' + esc(u.webSite) + '" target="_blank" rel="noopener">Airport website</a>' : '') + '<a class="btn sm" href="' + esc(u.googleMaps || ('https://maps.apple.com/?q=' + encodeURIComponent(f.from + ' airport') + '&ll=' + A.la + ',' + A.lo)) + '" target="_blank" rel="noopener">Map</a></div>';
+    return accSec('dapt', 'Airport', f.from + (f.terminal ? ' · T' + tlabel(f.terminal).replace(/^T/, '') : ''), rows);
+  }
+
   /* ---------- flight detail ---------- */
   function detailHtml(f) {
     var a = AP[f.from], b = AP[f.to], s = status(f), d = effDep(f), ar = effArr(f), intl = isIntl(f), st = S.settings;
@@ -1928,6 +2097,9 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
       (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + liveRow(f) + '</div>' : '') +
       accSec('djour', 'Journey', 'Check-in to arrival', '<ul class="timeline">' + tl + '</ul>', true) +
       connCard(f) +
+      leaveCard(f) +
+      airportCard(f) +
+      packCard(f) +
       accSec('dbook', 'Booking', esc(f.ref || (f.tracked ? 'Tracked only' : 'Add details')), '<dl class="kv">' +
       '<dt>Booking reference</dt><dd class="mono">' + esc(f.ref || '-') + (f.ref ? '<button class="copy" data-copy="' + esc(f.ref) + '">Copy</button>' : '') + '</dd>' +
       '<dt>Ticket number</dt><dd class="mono' + ((f.ticket || '').length > 18 ? ' long' : '') + '">' + esc(f.ticket || '-') + '</dd>' +
@@ -2037,7 +2209,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
     if (!el) return;
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
     if (el.hasAttribute('data-mapwx')) { mapWx = !mapWx; render(); return; }
@@ -2046,6 +2218,11 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     if (el.hasAttribute('data-untrack')) { var uid = el.getAttribute('data-untrack'); S.tracked = S.tracked.filter(function (x) { return x.id !== uid; }); S.alerts = S.alerts.filter(function (x) { return x.fid !== uid; }); save(); liveSel = null; render(); toast('Stopped tracking'); return; }
     if (el.hasAttribute('data-save')) { saveTracked(el.getAttribute('data-save')); return; }
     if (el.hasAttribute('data-fdel')) { var ff = findFlight(detail); if (ff) { ff.files = (ff.files || []).filter(function (x) { return x.id !== el.getAttribute('data-fdel'); }); save(); openDetail(detail); toast('Removed from the flight', 'The file stays in your Drive.'); } return; }
+    if (el.hasAttribute('data-leavego')) { leaveGo(el.getAttribute('data-leavego')); return; }
+    if (el.hasAttribute('data-pksug')) { var pf = findFlight(el.getAttribute('data-pksug')); if (pf) { packFill(pf, true); save(); ACCO.dpack = true; openDetail(pf.id); } return; }
+    if (el.hasAttribute('data-pkadd')) { var qf = findFlight(el.getAttribute('data-pkadd')), qi = document.getElementById('pkNew'); if (qf && qi && qi.value.trim()) { packList(qf).items.push({ id: 'k' + (S.nextId++), t: qi.value.trim(), d: false }); save(); ACCO.dpack = true; openDetail(qf.id); } return; }
+    if (el.hasAttribute('data-pkdel')) { var rf = findFlight(el.getAttribute('data-f')), rid = el.getAttribute('data-pkdel'); if (rf) { var rl = packList(rf); rl.items = rl.items.filter(function (i) { return i.id !== rid; }); save(); openDetail(rf.id); } return; }
+    if (el.hasAttribute('data-pk')) { var cf = findFlight(el.getAttribute('data-f')); if (cf) { packList(cf).items.forEach(function (i) { if (i.id === el.getAttribute('data-pk')) i.d = !i.d; }); save(); openDetail(cf.id); } return; }
     if (el.hasAttribute('data-pvclose')) { closePass(); return; }
     if (el.hasAttribute('data-fshare')) { shareFlight(el.getAttribute('data-fshare')); return; }
     if (el.hasAttribute('data-bpshow')) { showPass(el.getAttribute('data-f'), el.getAttribute('data-bpshow')); return; }
@@ -2094,6 +2271,8 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
     else if (act === 'gsignout') gOut();
     else if (act === 'savekey') { var kv = (document.getElementById('adbkey') || {}).value; kv = (kv || '').trim(); if (kv) { try { localStorage.setItem(ADBK, kv); } catch (x) {} LIVE = {}; SR = {}; render(); pollAll(true); toast('Key saved', 'Flight search and status now use live data.'); } }
     else if (act === 'bknow') { if (!gOk()) { gSync(true).then(function () { return gBackup(true); }).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed'); }); } else gBackup(true).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed', ok ? 'Saved in your WingMan folder.' : 'Check your connection.'); }); }
+    else if (act === 'impread') { var it = document.getElementById('impTxt'); IMP = parseBooking(it ? it.value : ''); impRender(); }
+    else if (act === 'impadd') importAdd();
     else if (act === 'export') exportData();
     else if (act === 'import') { var imf = document.getElementById('impFile'); if (imf) imf.click(); }
     else if (act === 'pushon') pushOn();
