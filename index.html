@@ -631,7 +631,16 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   var G = { tok: '', exp: 0, sheet: '', folder: '', moved: false, email: '', linked: false, state: 'off', msg: '', busy: false, dirty: false, timer: 0, at: 0 };
   try { var gs = JSON.parse(localStorage.getItem(GK) || 'null'); if (gs) { G.sheet = gs.sheet || ''; G.folder = gs.folder || ''; G.moved = !!gs.moved; G.email = gs.email || ''; G.linked = true; } } catch (e) {}
   function gStore() { try { localStorage.setItem(GK, JSON.stringify({ sheet: G.sheet, folder: G.folder, moved: G.moved, email: G.email })); } catch (e) {} }
-  function gOk() { return G.tok && Date.now() < G.exp - 60000; }
+  var BKY = 'wingman-bridge-key';
+  function bridgeKey() { try { return localStorage.getItem(BKY) || ''; } catch (e) { return ''; } }
+  function bridgeOn() { return !!(bridgeKey() && lsGet('wingman-push-url')); }
+  function bPost(path, body) {
+    return fetch(lsGet('wingman-push-url').replace(/\/+$/, ''), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: path, key: bridgeKey() }, body || {})) }).then(function (x) {
+      return x.json().catch(function () { return {}; }).then(function (j) { if (!x.ok) throw new Error('Google bridge replied ' + x.status); if (j.error) throw new Error(j.error); return j; });
+    }, function () { throw new Error('Could not reach your Google bridge. Check the address and your connection.'); });
+  }
+  if (bridgeOn()) { G.linked = true; if (!G.email) G.email = lsGet('wingman-bridge-email'); }
+  function gOk() { return bridgeOn() || (G.tok && Date.now() < G.exp - 60000); }
   function gSet(state, msg) { G.state = state; G.msg = msg || ''; if (typeof view !== 'undefined' && view === 'settings' && !detail) render(); }
   function gToken(interactive) {
     return new Promise(function (res, rej) {
@@ -677,6 +686,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     }).catch(function () {});
   }
   function gUpload(file) {
+    if (bridgeOn()) return new Promise(function (res, rej) {
+      var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { rej(new Error('Could not read the file.')); }; fr.readAsDataURL(file);
+    }).then(function (b64) { return bPost('/g/upload', { name: file.name, mime: file.type, b64: b64 }); }).then(function (j) { return { id: j.id, name: j.name, webViewLink: j.url }; });
     return gToken(true).then(gFolder).then(function (fid) {
       var fd = new FormData(); fd.append('metadata', new Blob([JSON.stringify({ name: file.name, parents: [fid] })], { type: 'application/json' })); fd.append('file', file);
       return gApi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink', { method: 'POST', body: fd });
@@ -697,6 +709,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     var tr = [['Name', 'Relationship']].concat(S.travellers.map(function (t) { return [t.name, t.rel || '']; }));
     var pp = [['Holder', 'Country', 'Passport number', 'Issued', 'Expires', 'Notes']].concat(S.passports.map(function (x) { return [x.holder, x.country || '', x.num || '', x.issued || '', x.exp || '', x.notes || '']; }));
     var js = JSON.stringify(S), ch = []; for (var i = 0; i < js.length; i += 30000) ch.push([js.slice(i, i + 30000)]);
+    if (bridgeOn()) return bPost('/g/write', { flights: fl, travellers: tr, passports: pp, chunks: ch.map(function (c) { return c[0]; }) }).then(function (j) { if (j.sheet) G.sheet = j.sheet; G.dirty = false; });
     var data = [{ range: 'Flights!A1', values: fl }, { range: 'Travellers!A1', values: tr }, { range: 'Passports!A1', values: pp }, { range: '_data!A1', values: ch }];
     return gApi(SH + G.sheet + '/values:batchClear', gJson({ ranges: ['Flights', 'Travellers', 'Passports', '_data'] })).then(function () {
       return gApi(SH + G.sheet + '/values:batchUpdate', gJson({ valueInputOption: 'RAW', data: data }));
@@ -706,7 +719,19 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     if (!S.tracked) S.tracked = []; if (!S.airports) S.airports = {}; regSaved(); if (!S.travellers) S.travellers = []; if (!S.alerts) S.alerts = []; if (!S.flights) S.flights = []; if (!S.passports) S.passports = [];
     if (!S.settings) S.settings = { push: true, checkin: true, leave: true, delay: true, gate: true, boarding: true, checkinHrs: 24, leaveMins: 150 };
   }
+  function bridgeSync(interactive) {
+    if (G.busy) return Promise.resolve(); G.busy = true; gSet('busy', 'Syncing...'); var changed = false;
+    return bPost('/g/read').then(function (r) {
+      var rm = null; try { rm = r.state ? JSON.parse(r.state) : null; } catch (e) { rm = null; }
+      if (r.sheet) G.sheet = r.sheet; G.linked = true; gStore();
+      if (!rm) { S.sample = false; S.rev = Date.now(); persist(); return gWrite(); }
+      if (S.sample || (rm.rev || 0) > (S.rev || 0)) { S = rm; gFix(); persist(); changed = true; }
+      else if ((S.rev || 0) > (rm.rev || 0) || G.dirty) return gWrite();
+    }).then(function () { G.busy = false; G.at = Date.now(); gSet('ok', ''); if (changed) render(); if (interactive) toast('Synced with Google', G.email); gBackup(false); },
+      function (e) { G.busy = false; gSet('err', e.message || 'Sync failed'); if (interactive) toast('Sync problem', e.message || ''); });
+  }
   function gSync(interactive) {
+    if (bridgeOn()) return bridgeSync(interactive);
     if (G.busy) return Promise.resolve();
     G.busy = true; gSet('busy', 'Syncing...');
     var changed = false;
@@ -786,7 +811,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function gBackup(force) {
     if (!G.linked || !gOk() || !(S.flights.length || S.passports.length)) return Promise.resolve(false);
     if (!force && Date.now() - lastBackup() < 20 * 3600000) return Promise.resolve(false);
-    var name = 'wingman-backup-' + ldate(Date.now(), MY_TZ) + '.json', file = new File([backupText()], name, { type: 'application/json' });
+    var name = 'wingman-backup-' + ldate(Date.now(), MY_TZ) + '.json';
+    if (bridgeOn()) return bPost('/g/backup', { name: name, text: backupText() }).then(function () { try { localStorage.setItem(BKK, String(Date.now())); } catch (e) {} if (view === 'settings' && !detail) render(); return true; }, function () { return false; });
+    var file = new File([backupText()], name, { type: 'application/json' });
     return gFolder().then(function (fid) {
       var q = "'" + fid + "' in parents and name='" + name + "' and trashed=false";
       return gApi(DR + '?fields=files(id)&q=' + encodeURIComponent(q)).then(function (r) {
@@ -821,11 +848,21 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     G.tok = ''; G.exp = 0; G.sheet = ''; G.folder = ''; G.moved = false; G.email = ''; G.linked = false; G.dirty = false; try { localStorage.removeItem(GK); } catch (e) {}
     gSet('off', ''); toast('Signed out', 'Your data stays on this phone.');
   }
+  function bridgeCard() {
+    if (bridgeOn()) return '<div class="row"><div><div class="t">Always-on sync</div><div class="d">Connected through your Google bridge' + (G.email ? ' as ' + esc(G.email) : '') + '. No Google sign-in is needed, so it never signs out.</div></div><span class="pill ok">On</span></div><div class="btns"><button class="btn sm" data-act="gsync">Sync now</button><button class="btn sm" data-act="bridgeoff">Disconnect</button></div>';
+    var hasUrl = !!lsGet('wingman-push-url');
+    return '<div class="row"><div><div class="t">Always-on sync (recommended)</div><div class="d">' + (hasUrl ? 'Paste the sync key from your Apps Script. This replaces Google sign-in, so you stay connected for good.' : 'Needs your Apps Script address. Set it under Push alerts first.') + '</div></div></div>' +
+      (hasUrl ? '<div class="f"><input id="bridgeKeyIn" type="password" placeholder="Sync key" aria-label="Sync key" autocomplete="off"></div><div class="btns"><button class="btn primary sm" data-act="bridgeon">Connect</button></div><div class="err" id="bridgeErr" role="alert"></div>' : '');
+  }
   function gCard() {
+    if (bridgeOn()) return bridgeCard() + gCardRows();
+    return bridgeCard() + gCardRows();
+  }
+  function gCardRows() {
     var pill = G.state === 'busy' ? '<span class="pill idle">Syncing</span>' : G.state === 'err' && G.linked ? '<span class="pill warn">Reconnect</span>' : G.linked && gOk() ? '<span class="pill ok">Linked</span>' : G.linked ? '<span class="pill idle">Signed out</span>' : '<span class="pill idle">Not linked</span>';
     var d = G.linked ? (esc(G.email) || 'Linked') + (G.msg ? '<br>' + esc(G.msg) : G.at ? '<br>Last synced ' + tf(G.at, MY_TZ) : '') : (G.msg ? esc(G.msg) : 'Sign in to save your flights and passports to your own Google Drive.');
     var b = G.linked ? '<button class="btn primary sm" data-act="gsync">Sync now</button><button class="btn sm" data-act="gsignout">Sign out</button>' : '<button class="btn primary sm" data-act="gsignin">Sign in with Google</button>';
-    return '<div class="row"><div><div class="t">Google account</div><div class="d">' + d + '</div></div>' + pill + '</div><div class="btns">' + b + '</div>' +
+    return (bridgeOn() ? '' : '<div class="row"><div><div class="t">Google account</div><div class="d">' + d + '</div></div>' + pill + '</div><div class="btns">' + b + '</div>') +
       '<div class="row"><div><div class="t">Google Sheets</div><div class="d">' + (G.sheet ? '<a href="https://docs.google.com/spreadsheets/d/' + esc(G.sheet) + '" target="_blank" rel="noopener">Open your WingMan sheet</a>' : 'Created in your Drive when you sign in.') + '</div></div>' + (G.sheet ? '<span class="pill ok">Saved</span>' : '<span class="pill idle">Not linked</span>') + '</div>';
   }
 
@@ -2273,6 +2310,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     else if (act === 'bknow') { if (!gOk()) { gSync(true).then(function () { return gBackup(true); }).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed'); }); } else gBackup(true).then(function (ok) { toast(ok ? 'Backed up to Drive' : 'Backup failed', ok ? 'Saved in your WingMan folder.' : 'Check your connection.'); }); }
     else if (act === 'impread') { var it = document.getElementById('impTxt'); IMP = parseBooking(it ? it.value : ''); impRender(); }
     else if (act === 'impadd') importAdd();
+    else if (act === 'bridgeon') {
+      var ki = document.getElementById('bridgeKeyIn'), be = document.getElementById('bridgeErr'), kv = ki ? ki.value.trim() : ''; if (!kv) { if (be) be.textContent = 'Paste the sync key.'; return; }
+      try { localStorage.setItem(BKY, kv); } catch (e) {}
+      if (be) be.textContent = 'Connecting\u2026';
+      bPost('/g/ping').then(function (j) { G.email = j.email || ''; try { localStorage.setItem('wingman-bridge-email', G.email); } catch (e) {} G.linked = true; gStore(); toast('Always-on sync is on', G.email); gSync(true); render(); },
+        function (e) { try { localStorage.removeItem(BKY); } catch (x) {} if (be) be.textContent = e.message; });
+    }
+    else if (act === 'bridgeoff') { try { localStorage.removeItem(BKY); localStorage.removeItem('wingman-bridge-email'); } catch (e) {} G.linked = !!G.tok; G.email = ''; G.sheet = ''; gSet('off', ''); toast('Always-on sync is off', 'Your data stays on this phone.'); render(); }
     else if (act === 'export') exportData();
     else if (act === 'import') { var imf = document.getElementById('impFile'); if (imf) imf.click(); }
     else if (act === 'pushon') pushOn();

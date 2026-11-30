@@ -9,3 +9,12 @@ Runs on your Google account (free). It receives your upcoming flights from the a
 5. In WingMan: Settings → Push alerts → paste the URL → **Turn on push alerts**. Open WingMan from the Home Screen icon (iOS 16.4 or later).
 
 If you change the code later: Deploy → Manage deployments → edit → New version.
+
+## Always signed in (sync key)
+
+Browser Google sign-ins expire after about an hour. The bridge avoids them: the web app runs as you and does the Drive/Sheets work.
+
+1. Replace Code.gs with the latest version.
+2. Run `setup` (or `showSyncKey`) once and approve the new Drive and Sheets permissions. The sync key appears in the log.
+3. Deploy > Manage deployments > Edit > New version (keeps the same URL).
+4. In WingMan: Settings > Google and backup > paste the sync key > Connect.

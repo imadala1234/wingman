@@ -167,9 +167,75 @@ function runDevice(rec, now) {
 
 /* ---------- web app + trigger ---------- */
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ---------- always-on Google sync: this script runs as you, so the app never needs a Google sign-in ---------- */
+function syncKey() {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty('SYNC_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); p.setProperty('SYNC_KEY', k); }
+  return k;
+}
+function showSyncKey() { Logger.log('Your sync key (paste it into WingMan, Settings, Google and backup):\n' + syncKey()); }
+function sameStr(a, b) { if (a.length !== b.length) return false; var d = 0; for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+function wmFolder() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('FOLDER_ID');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  var it = DriveApp.getFoldersByName('WingMan'), fo = it.hasNext() ? it.next() : DriveApp.createFolder('WingMan');
+  p.setProperty('FOLDER_ID', fo.getId()); return fo;
+}
+function wmSheet() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET_ID');
+  if (id) { try { var s0 = SpreadsheetApp.openById(id); if (!DriveApp.getFileById(id).isTrashed()) return s0; } catch (e) {} }
+  var it = DriveApp.getFilesByName('WingMan'), ss = null;
+  while (it.hasNext()) { var f = it.next(); if (f.getMimeType() === 'application/vnd.google-apps.spreadsheet' && !f.isTrashed()) { ss = SpreadsheetApp.openById(f.getId()); break; } }
+  if (!ss) {
+    ss = SpreadsheetApp.create('WingMan'); var names = ['Flights', 'Travellers', 'Passports', '_data'], first = ss.getSheets()[0];
+    names.forEach(function (n, i) { if (i === 0) first.setName(n); else ss.insertSheet(n); });
+    var file = DriveApp.getFileById(ss.getId()); try { file.moveTo(wmFolder()); } catch (e) { wmFolder().addFile(file); try { DriveApp.getRootFolder().removeFile(file); } catch (e2) {} }
+  }
+  p.setProperty('SHEET_ID', ss.getId()); return ss;
+}
+function tab(ss, n) { return ss.getSheetByName(n) || ss.insertSheet(n); }
+function putRows(sh, rows) {
+  sh.clear(); if (!rows || !rows.length) return;
+  var w = 1; rows.forEach(function (r) { if (r.length > w) w = r.length; });
+  var v = rows.map(function (r) { var o = r.map(function (x) { return x == null ? '' : x; }); while (o.length < w) o.push(''); return o; });
+  sh.getRange(1, 1, v.length, w).setValues(v);
+}
+function bridge(b) {
+  if (!b.key || !sameStr(String(b.key), syncKey())) return out({ error: 'Wrong sync key.' });
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    if (b.action === '/g/ping') return out({ ok: true, email: Session.getEffectiveUser().getEmail() || '' });
+    if (b.action === '/g/read') {
+      var sh = tab(wmSheet(), '_data'), n = sh.getLastRow(), txt = '';
+      if (n > 0) txt = sh.getRange(1, 1, n, 1).getValues().map(function (r) { return r[0]; }).join('');
+      return out({ ok: true, state: txt, sheet: wmSheet().getId() });
+    }
+    if (b.action === '/g/write') {
+      var ss = wmSheet();
+      putRows(tab(ss, 'Flights'), b.flights); putRows(tab(ss, 'Travellers'), b.travellers); putRows(tab(ss, 'Passports'), b.passports);
+      putRows(tab(ss, '_data'), (Array.isArray(b.chunks) ? b.chunks : []).map(function (x) { return [String(x)]; }));
+      return out({ ok: true, sheet: ss.getId() });
+    }
+    if (b.action === '/g/upload') {
+      var name = String(b.name || 'file').replace(/[\\\/]/g, '_').slice(0, 120), blob = Utilities.newBlob(Utilities.base64Decode(String(b.b64 || '')), String(b.mime || 'application/octet-stream'), name);
+      var fl = wmFolder().createFile(blob); return out({ ok: true, id: fl.getId(), name: fl.getName(), url: fl.getUrl() });
+    }
+    if (b.action === '/g/backup') {
+      var nm = String(b.name || '').replace(/[^A-Za-z0-9._-]/g, ''); if (!/^wingman-backup-[0-9-]+\.json$/.test(nm)) return out({ error: 'bad name' });
+      var fo = wmFolder(), it = fo.getFilesByName(nm);
+      if (it.hasNext()) it.next().setContent(String(b.text || '')); else fo.createFile(nm, String(b.text || ''), 'application/json');
+      var all = [], li = fo.getFiles(); while (li.hasNext()) { var f = li.next(); if (f.getName().indexOf('wingman-backup-') === 0 && !f.isTrashed()) all.push(f); }
+      all.sort(function (x, y) { return x.getName() < y.getName() ? 1 : -1; }); all.slice(7).forEach(function (f) { f.setTrashed(true); });
+      return out({ ok: true, kept: Math.min(7, all.length) });
+    }
+    return out({ error: 'not found' });
+  } finally { lock.releaseLock(); }
+}
 function doGet() { return out({ ok: true, name: 'wingman-push', publicKey: b64u(vapidKeys().pub) }); }
 function doPost(e) {
   var b; try { b = JSON.parse(e.postData.contents); } catch (x) { return out({ error: 'bad json' }); }
+  if (String(b.action || '').indexOf('/g/') === 0) return bridge(b);
   var id = String(b.id || ''); if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) return out({ error: 'bad id' });
   var props = PropertiesService.getScriptProperties(), k = 'dev:' + id, lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
@@ -205,4 +271,5 @@ function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(10).create();
   Logger.log('Ready. Public key: ' + b64u(vapidKeys().pub));
+  Logger.log('Sync key: ' + syncKey());
 }
