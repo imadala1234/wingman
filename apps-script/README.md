@@ -18,3 +18,7 @@ Browser Google sign-ins expire after about an hour. The bridge avoids them: the 
 2. Run `setup` (or `showSyncKey`) once and approve the new Drive and Sheets permissions. The sync key appears in the log.
 3. Deploy > Manage deployments > Edit > New version (keeps the same URL).
 4. In WingMan: Settings > Google and backup > paste the sync key > Connect.
+
+## Family view
+
+After updating Code.gs and deploying a New version, open WingMan > Settings > Family view > Start sharing. The link is the web app URL plus a private token. Anyone with the link sees your upcoming flights, live (the 10-minute trigger keeps delay and gate current even when the app is closed). Stop sharing deletes the token.

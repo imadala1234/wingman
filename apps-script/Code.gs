@@ -132,7 +132,7 @@ function reminders(f, st, set, now) {
   var out = [], eff = f.dep + (st.delay || 0) * 60000, M = 60000;
   if (st.cancelled || now > eff) return out;
   function due(t) { return now >= t && now < t + 30 * M; }
-  if (set.checkin !== false && due(f.dep - (set.checkinHrs || 24) * 3600000)) out.push({ k: 'ci' + f.dep, title: 'Check-in is open for ' + f.no, body: f.fromName + ' to ' + f.toName + '.' });
+  if (set.checkin !== false && due(f.dep - (set.checkinHrs || 24) * 3600000)) out.push({ k: 'ci' + f.dep, title: 'Check-in is open for ' + f.no, body: f.fromName + ' to ' + f.toName + '. Tap to check in.' });
   if (set.leave !== false && due(eff - ((set.leaveMins || 150) + (f.intl ? 90 : 0)) * M)) out.push({ k: 'lv' + f.dep, title: 'Time to leave for the airport', body: f.no + ' departs ' + hm(eff, f.tz) + (f.gate ? ', gate ' + f.gate : '') + '.' });
   if (set.boarding !== false && due(eff - 40 * M)) out.push({ k: 'bd' + f.dep, title: 'Boarding soon for ' + f.no, body: 'Departs ' + hm(eff, f.tz) + (f.gate ? ' from gate ' + f.gate : '') + '.' });
   return out;
@@ -158,8 +158,12 @@ function runDevice(rec, now) {
   var gone = false;
   pushes.forEach(function (c) {
     var k = c.fid + c.k; if (c.pp ? rec.pp[c.pp] : rec.sent[k]) return; if (gone) return; if (c.pp) rec.pp[c.pp] = now; else rec.sent[k] = now;
-    var r = sendPush(rec.sub, { title: c.title, body: c.body, tag: k, url: '#alerts' }); if (r.getResponseCode() === 404 || r.getResponseCode() === 410) gone = true;
+    var r = sendPush(rec.sub, { title: c.title, body: c.body, tag: k, url: c.fid && c.fid !== 'pp' ? '#flight-' + c.fid : '#alerts' }); if (r.getResponseCode() === 404 || r.getResponseCode() === 410) gone = true;
   });
+  if (rec.shareTok) {
+    var sp = PropertiesService.getScriptProperties(), sk = 'share:' + rec.shareTok, sr = sp.getProperty(sk);
+    if (sr) { try { var so = JSON.parse(sr), sch = false; (so.flights || []).forEach(function (sf) { var s2 = rec.st[sf.id]; if (s2 && (sf.delay !== s2.delay || sf.gate !== s2.gate || sf.terminal !== s2.terminal || sf.cancelled !== s2.cancelled)) { sf.delay = s2.delay; sf.gate = s2.gate; sf.terminal = s2.terminal; sf.cancelled = s2.cancelled; sch = true; } }); if (sch) { so.at = now; sp.setProperty(sk, JSON.stringify(so)); } } catch (e) {} }
+  }
   Object.keys(rec.pp).forEach(function (k) { if (!ppLive[k] && now - rec.pp[k] > 400 * 86400000) delete rec.pp[k]; });
   Object.keys(rec.sent).forEach(function (k) { if (now - rec.sent[k] > 5 * 86400000) delete rec.sent[k]; });
   return gone;
@@ -205,6 +209,14 @@ function bridge(b) {
   if (!b.key || !sameStr(String(b.key), syncKey())) return out({ error: 'Wrong sync key.' });
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    if (b.action === '/g/share' || b.action === '/g/unshare') {
+      var tk = String(b.token || ''); if (!/^[A-Za-z0-9]{20,40}$/.test(tk)) return out({ error: 'bad token' });
+      var P = PropertiesService.getScriptProperties();
+      if (b.action === '/g/unshare') { P.deleteProperty('share:' + tk); return out({ ok: true }); }
+      var fl = (Array.isArray(b.flights) ? b.flights : []).slice(0, 12).map(function (f) { return { id: String(f.id), no: String(f.no).slice(0, 10), airline: String(f.airline || '').slice(0, 40), from: String(f.from).slice(0, 4), to: String(f.to).slice(0, 4), fromName: String(f.fromName || '').slice(0, 40), toName: String(f.toName || '').slice(0, 40), dep: +f.dep, arr: +f.arr, tz: String(f.tz || 'UTC'), tzTo: String(f.tzTo || 'UTC'), delay: +f.delay || 0, gate: String(f.gate || '').slice(0, 8), terminal: String(f.terminal || '').slice(0, 8), cancelled: !!f.cancelled }; });
+      P.setProperty('share:' + tk, JSON.stringify({ at: Date.now(), name: String(b.name || '').slice(0, 30), flights: fl }));
+      return out({ ok: true, n: fl.length });
+    }
     if (b.action === '/g/ping') return out({ ok: true, email: Session.getEffectiveUser().getEmail() || '' });
     if (b.action === '/g/read') {
       var sh = tab(wmSheet(), '_data'), n = sh.getLastRow(), txt = '';
@@ -232,7 +244,49 @@ function bridge(b) {
     return out({ error: 'not found' });
   } finally { lock.releaseLock(); }
 }
-function doGet() { return out({ ok: true, name: 'wingman-push', publicKey: b64u(vapidKeys().pub) }); }
+function shareData(tok) {
+  tok = String(tok || ''); if (!/^[A-Za-z0-9]{20,40}$/.test(tok)) return { error: 'This link is not valid.' };
+  var r = PropertiesService.getScriptProperties().getProperty('share:' + tok); if (!r) return { error: 'Sharing has been turned off.' };
+  return JSON.parse(r);
+}
+function sharePageClient(T) {
+  function tm(t, z) { return new Intl.DateTimeFormat('en-AU', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false }).format(t); }
+  function dt(t, z) { return new Intl.DateTimeFormat('en-AU', { timeZone: z, weekday: 'short', day: 'numeric', month: 'short' }).format(t); }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function until(ms) { var m = Math.round(ms / 60000), a = Math.abs(m), h = Math.floor(a / 60), d = Math.floor(h / 24); return d >= 2 ? d + ' days' : h >= 1 ? h + 'h ' + (a % 60) + 'm' : a + ' min'; }
+  function draw(r) {
+    var o = document.getElementById('o'), s0 = document.getElementById('s');
+    if (r.error) { s0.textContent = r.error; o.innerHTML = ''; return; }
+    var now = Date.now(), fl = (r.flights || []).filter(function (f) { return f.arr + f.delay * 60000 > now - 6 * 3600000; }).sort(function (a, b) { return a.dep - b.dep; });
+    document.getElementById('h').textContent = r.name ? r.name + '’s flights' : 'Flights';
+    s0.textContent = fl.length ? 'Updated ' + tm(r.at, Intl.DateTimeFormat().resolvedOptions().timeZone) : 'No upcoming flights shared.';
+    o.innerHTML = fl.map(function (f) {
+      var d = f.dep + f.delay * 60000, a = f.arr + f.delay * 60000, s, c;
+      if (f.cancelled) { s = 'Cancelled'; c = 'x'; } else if (now > a) { s = 'Landed'; c = 'ok'; } else if (now > d) { s = 'In the air. Lands in ' + until(a - now); c = 'ok'; }
+      else if (f.delay >= 5) { s = 'Delayed ' + f.delay + ' min. Departs in ' + until(d - now); c = 'w'; } else { s = 'On time. Departs in ' + until(d - now); c = 'ok'; }
+      var gate = (f.gate || f.terminal) ? '<div><div class="k">Gate</div><div class="v">' + esc((f.terminal ? 'T' + String(f.terminal).replace(/^T/i, '') + ' ' : '') + (f.gate || '-')) + '</div></div>' : '';
+      return '<div class="c"><div class="top"><span>' + esc(f.airline || '') + ' ' + esc(f.no) + '</span><span>' + dt(d, f.tz) + '</span></div>' +
+        '<div class="rt"><div><div class="code">' + esc(f.from) + '</div><div class="city">' + esc(f.fromName) + '</div></div><div class="arr">→</div><div style="text-align:right"><div class="code">' + esc(f.to) + '</div><div class="city">' + esc(f.toName) + '</div></div></div>' +
+        '<div class="g"><div><div class="k">Departs</div><div class="v">' + tm(d, f.tz) + '</div></div><div style="text-align:right"><div class="k">Lands</div><div class="v">' + tm(a, f.tzTo) + '</div></div>' + gate + '</div>' +
+        '<div class="st ' + c + '">' + s + '</div><div class="f"><a href="https://www.flightaware.com/live/flight/' + encodeURIComponent(f.no) + '" target="_blank" rel="noopener">Live map</a></div></div>';
+    }).join('');
+  }
+  function go() { google.script.run.withSuccessHandler(draw).withFailureHandler(function () { document.getElementById('s').textContent = 'Could not load. Retrying...'; }).shareData(T); }
+  go(); setInterval(go, 60000);
+}
+function sharePage(tok) {
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WingMan</title><style>' +
+  ':root{--bg:#f4f6fa;--c:#fff;--t:#0f1a2b;--m:#5b6b82;--l:#dde3ee;--ok:#12805c;--w:#b45309;--x:#b91c1c}@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--c:#131d31;--t:#eaf0fb;--m:#93a3bd;--l:#26334d;--ok:#4ade80;--w:#fbbf24;--x:#f87171}}' +
+  'body{margin:0;background:var(--bg);color:var(--t);font:15px/1.4 -apple-system,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 32px}h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--m);margin-bottom:14px;font-size:13px}' +
+  '.c{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:14px;margin-bottom:12px}.top{display:flex;justify-content:space-between;color:var(--m);font-size:13px}.rt{display:flex;align-items:center;justify-content:space-between;margin:10px 0}.code{font-size:30px;font-weight:700;letter-spacing:1px}.city{color:var(--m);font-size:12px}.arr{color:var(--m);font-size:22px}' +
+  '.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.k{color:var(--m);font-size:11px;text-transform:uppercase;letter-spacing:.08em}.v{font-weight:600;font-size:17px}.st{margin-top:10px;font-weight:600}.ok{color:var(--ok)}.w{color:var(--w)}.x{color:var(--x)}a{color:inherit}.f{color:var(--m);font-size:12px;margin-top:10px}</style></head><body><h1 id="h">Flights</h1><div class="sub" id="s">Loading...</div><div id="o"></div><div class="f" style="margin-top:16px">Updates every minute. Powered by WingMan.</div>' +
+  '<script>(' + sharePageClient.toString() + ')(' + JSON.stringify(tok) + ');</scr' + 'ipt></body></html>';
+}
+function doGet(e) {
+  var t = e && e.parameter && e.parameter.t;
+  if (t) { if (!/^[A-Za-z0-9]{20,40}$/.test(String(t))) return HtmlService.createHtmlOutput('Invalid link'); return HtmlService.createHtmlOutput(sharePage(String(t))).setTitle('WingMan').addMetaTag('viewport', 'width=device-width, initial-scale=1'); }
+  return out({ ok: true, name: 'wingman-push', publicKey: b64u(vapidKeys().pub) });
+}
 function doPost(e) {
   var b; try { b = JSON.parse(e.postData.contents); } catch (x) { return out({ error: 'bad json' }); }
   if (String(b.action || '').indexOf('/g/') === 0) return bridge(b);
@@ -248,7 +302,7 @@ function doPost(e) {
       var flights = (Array.isArray(b.flights) ? b.flights : []).slice(0, 20).map(function (f) { return { id: String(f.id), no: String(f.no), from: String(f.from), to: String(f.to), dep: +f.dep, arr: +f.arr, tz: String(f.tz || 'UTC'), fromName: String(f.fromName || f.from), toName: String(f.toName || f.to), intl: !!f.intl, delay: +f.delay || 0, gate: String(f.gate || ''), terminal: String(f.terminal || ''), cancelled: !!f.cancelled }; });
       var old = (rec && rec.st) || {}, st = {}; flights.forEach(function (f) { if (old[f.id]) st[f.id] = old[f.id]; });
       var pps = (Array.isArray(b.passports) ? b.passports : []).slice(0, 12).map(function (p) { return { id: String(p.id), holder: String(p.holder || '').slice(0, 60), country: String(p.country || '').slice(0, 40), exp: String(p.exp || '').slice(0, 10) }; });
-      props.setProperty(k, JSON.stringify({ sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
+      props.setProperty(k, JSON.stringify({ shareTok: /^[A-Za-z0-9]{20,40}$/.test(String(b.shareTok || '')) ? String(b.shareTok) : '', sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
       return out({ ok: true, flights: flights.length });
     }
     if (b.action === '/test') {

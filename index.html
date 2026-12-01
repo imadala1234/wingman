@@ -623,7 +623,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function regSaved() { Object.keys((S && S.airports) || {}).forEach(function (c) { if (!AP[c]) AP[c] = S.airports[c]; }); }
   regSaved();
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-  function save() { S.rev = Date.now(); persist(); gQueue(); pushQueue(); }
+  function save() { S.rev = Date.now(); persist(); gQueue(); pushQueue(); shareQueue(); }
 
   /* ---------- Google sign-in and Sheets sync ---------- */
   var G_ID = '760430665288-j9jlkhfm9ehjmnpc84m0lh6fqen9m2o6.apps.googleusercontent.com', G_SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email', GK = 'wingman-google';
@@ -716,7 +716,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     }).then(function () { G.dirty = false; });
   }
   function gFix() {
-    if (!S.tracked) S.tracked = []; if (!S.airports) S.airports = {}; regSaved(); if (!S.travellers) S.travellers = []; if (!S.alerts) S.alerts = []; if (!S.flights) S.flights = []; if (!S.passports) S.passports = [];
+    if (!S.tracked) S.tracked = []; if (!S.airports) S.airports = {}; regSaved(); if (!S.travellers) S.travellers = []; if (!S.alerts) S.alerts = []; if (!S.lounge) S.lounge = []; if (!S.flights) S.flights = []; if (!S.passports) S.passports = [];
     if (!S.settings) S.settings = { push: true, checkin: true, leave: true, delay: true, gate: true, boarding: true, checkinHrs: 24, leaveMins: 150 };
   }
   function bridgeSync(interactive) {
@@ -778,7 +778,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function pushSync(sub) {
     if (!pushEnabled()) return Promise.resolve();
     var go = sub ? Promise.resolve(sub) : navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); });
-    return go.then(function (sb) { if (!sb) return; return pushPost('/sync', { sub: sb.toJSON ? sb.toJSON() : sb, flights: pushFlights(), passports: S.passports.map(function (q) { return { id: q.id, holder: q.holder, country: CN[q.country] || q.country, exp: q.exp }; }), settings: S.settings, adbKey: adbKey() }); }).then(function () { PUSHMSG = ''; }, function (e) { PUSHMSG = e.message; });
+    return go.then(function (sb) { if (!sb) return; return pushPost('/sync', { sub: sb.toJSON ? sb.toJSON() : sb, flights: pushFlights(), passports: S.passports.map(function (q) { return { id: q.id, holder: q.holder, country: CN[q.country] || q.country, exp: q.exp }; }), settings: S.settings, shareTok: shareTok(), adbKey: adbKey() }); }).then(function () { PUSHMSG = ''; }, function (e) { PUSHMSG = e.message; });
   }
   function pushQueue() { if (!pushEnabled()) return; clearTimeout(pushT); pushT = setTimeout(function () { pushSync(); }, 3000); }
   function b64uBytes(b) { var p = (b + '===').slice(0, b.length + (4 - b.length % 4) % 4), raw = atob(p.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); }); }
@@ -1784,6 +1784,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       setRow('checkin', 'Check-in reminder', st.checkinHrs + ' hours before departure.') +
       setRow('leave', 'Time to leave for the airport', 'Allows ' + st.leaveMins + ' min domestic, plus 90 min international.') +
       setRow('boarding', 'Boarding reminder', '40 minutes before departure.')) +
+      accSec('lounge', 'Priority Pass', ppS().on ? (ppS().tier || 'Standard') : 'Off', loungeSettings()) +
+      accSec('family', 'Family view', shareTok() ? 'Sharing' : 'Off', familySettings()) +
       accSec('push', 'Push alerts', pushEnabled() ? 'On' : 'Off', pushCard()) +
       accSec('google', 'Google and backup', G.linked ? (G.email || 'Linked') : 'Not signed in',       gCard() +
       '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="d" style="margin:0 0 8px">' + (G.linked ? (lastBackup() ? 'Last automatic backup to Drive: ' + dfy(lastBackup(), MY_TZ) + ' ' + tf(lastBackup(), MY_TZ) + '. Keeps the latest ' + BKEEP + ' days in your WingMan folder.' : 'Signed-in phones back up to your WingMan Drive folder once a day.') : 'Sign in with Google to back up to Drive every day.') + '</div><div class="btns" style="margin-bottom:6px">' + (G.linked ? '<button class="btn sm" data-act="bknow">Back up now</button>' : '') + '<button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
@@ -1810,9 +1812,19 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function durTxt(m) { return m < 0 ? 'missed' : Math.floor(m / 60) + 'h ' + ('0' + (m % 60)).slice(-2) + 'm'; }
   function connCard(f) {
     if (f.tracked) return ''; var cs = connsOf(f); if (!cs.length) return '';
-    return '<div class="card"><span class="label">Connection</span>' + cs.map(function (c) {
+    return '<div class="card"><span class="label">Layover planner</span>' + cs.map(function (c) {
+      var A = AP[c.a.to], spare = c.mins - c.need, ta = effArr(c.a), tb = effDep(c.b), ts = (c.a.terminal || '').trim(), tn = (c.b.terminal || '').trim(), tch = ts && tn && ts !== tn;
       var msg = c.mins < 0 ? 'The first flight lands after the next one leaves.' : c.level === 'bad' ? 'Under ' + c.need + ' min. You may miss the connection.' : c.level === 'warn' ? 'Tight. Move quickly after landing.' : 'Comfortable.';
-      return '<div class="row"><div><div class="t">' + esc(c.a.no) + ' to ' + esc(c.b.no) + ' at ' + esc(AP[c.a.to].n) + '</div><div class="d">' + esc(msg) + '</div></div><span class="pill ' + c.level + '">' + durTxt(c.mins) + '</span></div>';
+      var kv = '<dl class="kv"><dt>Lands</dt><dd class="mono">' + tf(ta, A.tz) + (ts ? ' · ' + esc(tlabel(ts)) : '') + '</dd>' +
+        '<dt>Next flight leaves</dt><dd class="mono">' + tf(tb, A.tz) + (tn ? ' · ' + esc(tlabel(tn)) : '') + (c.b.gate ? ' · gate ' + esc(c.b.gate) : '') + '</dd>' +
+        '<dt>Needed to transfer</dt><dd class="mono">' + c.need + ' min</dd>' +
+        '<dt>Spare time</dt><dd class="mono">' + (spare > 0 ? durTxt(spare) : 'None') + '</dd>' +
+        (spare > 0 ? '<dt>First flight can be late by</dt><dd class="mono">' + spare + ' min</dd>' : '') + '</dl>';
+      var extra = (tch ? '<div class="note" style="margin:6px 0">Terminal change from ' + esc(tlabel(ts)) + ' to ' + esc(tlabel(tn)) + '. Allow extra time to move between terminals.</div>' : '') +
+        (c.b.gate ? '' : '<div class="note" style="margin:6px 0">The next gate is not published yet. It usually appears about 2 to 3 hours before departure.</div>');
+      var pp = ppS(), lg = spare - 25;
+      if (pp.on && lg >= 45) extra += '<div class="note" style="margin:6px 0">Priority Pass: about ' + durTxt(lg) + ' could go to a lounge here, after the walk and a 25 minute margin. <a href="' + PPURL + '" target="_blank" rel="noopener">Find lounges</a></div>';
+      return '<div class="row"><div><div class="t">' + esc(c.a.no) + ' to ' + esc(c.b.no) + ' at ' + esc(AP[c.a.to].n) + '</div><div class="d">' + esc(msg) + '</div></div><span class="pill ' + c.level + '">' + durTxt(c.mins) + '</span></div>' + kv + extra;
     }).join('') + '</div>';
   }
   function hasAlert(key) { return S.alerts.some(function (a) { return a.key === key; }); }
@@ -2133,9 +2145,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       '<div class="perf"></div><div class="pass-bot"><div><div class="label">Terminal</div><div class="v">' + esc(tlabel(f.terminal)) + '</div></div><div><div class="label">Gate</div><div class="v hl">' + esc(f.gate || 'TBA') + '</div></div><div><div class="label">Seat</div><div class="v">' + esc(f.seat || '-') + '</div></div></div></div>' +
       (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + liveRow(f) + '</div>' : '') +
       accSec('djour', 'Journey', 'Check-in to arrival', '<ul class="timeline">' + tl + '</ul>', true) +
+      ciCard(f) +
       connCard(f) +
       leaveCard(f) +
       airportCard(f) +
+      loungeCard(f) +
       packCard(f) +
       accSec('dbook', 'Booking', esc(f.ref || (f.tracked ? 'Tracked only' : 'Add details')), '<dl class="kv">' +
       '<dt>Booking reference</dt><dd class="mono">' + esc(f.ref || '-') + (f.ref ? '<button class="copy" data-copy="' + esc(f.ref) + '">Copy</button>' : '') + '</dd>' +
@@ -2323,15 +2337,77 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     else if (act === 'pushon') pushOn();
     else if (act === 'pushoff') pushOff();
     else if (act === 'pushtest') pushPost('/test').then(function () { toast('Test alert sent', 'It should arrive in a few seconds.'); }, function (e) { toast('Could not send', e.message); });
+    else if (act === 'famon') { S.settings.share = randTok(); save(); shareSync().then(function (ok) { render(); toast(ok ? 'Family link ready' : 'Could not reach your bridge', ok ? 'Copy it or tap Share link.' : 'Check always-on sync and try again.'); }); }
+    else if (act === 'famoff') { var tk = shareTok(); S.settings.share = ''; save(); if (tk && bridgeOn()) bPost('/g/unshare', { token: tk }).catch(function () {}); render(); toast('Sharing stopped', 'The old link no longer works.'); }
+    else if (act === 'famcopy') { var u0 = shareUrl(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u0).then(function () { toast('Link copied'); }, function () { toast('Could not copy', 'Press and hold the link to copy it.'); }); }
+    else if (act === 'famshare') { var u1 = shareUrl(); if (navigator.share) navigator.share({ title: 'My flights on WingMan', text: 'Follow my flights live:', url: u1 }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(u1).then(function () { toast('Link copied'); }); }
+    else if (act === 'lglog') { var lf = findFlight(el.getAttribute('data-f')), ln = ((document.getElementById('lgName') || {}).value || '').trim(); if (lf) { S.lounge = S.lounge || []; S.lounge.push({ id: 'l' + (S.nextId++), fid: lf.id, name: ln, at: Date.now() }); save(); ACCO.dlounge = true; openDetail(lf.id); toast('Visit logged'); } }
+    else if (act === 'lgdel') { var lid = el.getAttribute('data-f'), lv0 = (S.lounge || []).filter(function (v) { return v.id === lid; })[0]; S.lounge = (S.lounge || []).filter(function (v) { return v.id !== lid; }); save(); if (lv0) { ACCO.dlounge = true; openDetail(lv0.fid); } }
     else if (act === 'clearkey') { try { localStorage.removeItem(ADBK); } catch (x) {} LIVE = {}; SR = {}; render(); toast('Key removed'); }
     else if (act === 'clear') { S.flights = []; S.alerts = []; save(); render(); toast('All flights cleared'); }
   });
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'impFile' && e.target.files && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; return; }
+    var pf = e.target.getAttribute && e.target.getAttribute('data-ppf');
+    if (pf) { var pp0 = S.settings.pp = S.settings.pp || {}; pp0[pf] = e.target.type === 'checkbox' ? e.target.checked : (pf === 'allow' ? Math.max(0, Math.min(99, +e.target.value || 0)) : e.target.value); save(); render(); return; }
     var k = e.target.getAttribute && e.target.getAttribute('data-set');
     if (k) { S.settings[k] = e.target.checked; save(); if (k === 'push' && e.target.checked) toast('Push notifications on', 'Install to Home Screen on iPhone to receive them.'); }
   });
-  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); if ((ALL.indexOf(h) >= 0 || h === 'journey' || h === 'passports') && h !== view) go(h); });
+
+  /* ---------- check-in link, Priority Pass lounge, live family view ---------- */
+  var PPURL = 'https://www.prioritypass.com/lounges';
+  var CIURL = { QF: 'https://www.qantas.com/au/en/manage-booking/check-in.html', VA: 'https://www.virginaustralia.com/au/en/bookings/check-in/', JQ: 'https://www.jetstar.com/au/en/check-in', SQ: 'https://www.singaporeair.com/en_UK/plan-travel/check-in/', EK: 'https://www.emirates.com/au/english/manage-booking/online-check-in/', QR: 'https://www.qatarairways.com/en/check-in.html', MH: 'https://www.malaysiaairlines.com/au/en/manage-booking/web-check-in.html', AI: 'https://www.airindia.com/in/en/manage/web-check-in.html', TG: 'https://www.thaiairways.com/en/manage_booking/online_check-in.page', CX: 'https://www.cathaypacific.com/cx/en_AU/manage-booking/check-in.html', NZ: 'https://www.airnewzealand.com.au/check-in' };
+  function alCode(f) { return String(f.no || '').replace(/[\d\s]/g, '').slice(0, 2).toUpperCase(); }
+  function ciCard(f) {
+    if (f.tracked || effDep(f) < Date.now()) return '';
+    var a = AP[f.from], d = effDep(f), open = d - S.settings.checkinHrs * 3600000, isOpen = Date.now() >= open, c = alCode(f);
+    var url = CIURL[c] || ('https://www.google.com/search?q=' + encodeURIComponent((AIRLINES[c] || f.airline || c) + ' online check-in'));
+    return '<div class="card"><span class="label">Check-in</span><div class="row" style="border-top:0"><div><div class="t">' + (isOpen ? 'Check-in is open' : 'Opens ' + df(open, a.tz) + ' ' + tf(open, a.tz)) + '</div><div class="d">' + (f.ref ? 'Booking reference ' + esc(f.ref) + '. Copy it, then paste it on the airline page.' : 'Add your booking reference under Booking to have it ready here.') + '</div></div><span class="pill ' + (isOpen ? 'ok' : '') + '">' + (isOpen ? 'Open' : 'Soon') + '</span></div>' +
+      '<div class="btns"><a class="btn primary sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open check-in</a>' + (f.ref ? '<button class="btn sm" type="button" data-copy="' + esc(f.ref) + '">Copy reference</button>' : '') + '</div></div>';
+  }
+  function ppS() { return (S.settings && S.settings.pp) || {}; }
+  function ppUsed() { var y = Date.now() - 365 * 86400000; return (S.lounge || []).filter(function (v) { return v.at > y; }).length; }
+  function loungeCard(f) {
+    var pp = ppS(); if (!pp.on || f.tracked || effDep(f) < Date.now() - 3600000) return '';
+    var A = AP[f.from], d = effDep(f), ab = arriveBy(f), proc = isIntl(f) ? 75 : 45, mins = Math.round((d - 50 * 60000 - (ab + proc * 60000)) / 60000);
+    var used = ppUsed(), allow = +pp.allow || 0, mine = (S.lounge || []).filter(function (v) { return v.fid === f.id; });
+    var body = '<div class="row" style="border-top:0"><div><div class="t">' + (mins >= 30 ? 'About ' + durTxt(mins) + ' for a lounge' : 'Little time for a lounge') + '</div><div class="d">If you reach ' + esc(A.n) + ' by ' + tf(ab, A.tz) + ', allow ' + proc + ' min for check-in and security, and leave the lounge 50 min before departure.</div></div></div>' +
+      '<dl class="kv"><dt>Membership</dt><dd>' + esc(pp.tier || 'Priority Pass') + '</dd><dt>Visits, last 12 months</dt><dd class="mono">' + used + (allow ? ' of ' + allow : '') + '</dd></dl>' +
+      mine.map(function (v) { return '<div class="row"><div><div class="t">' + esc(v.name || 'Lounge visit') + '</div><div class="d">Logged ' + dfy(v.at, A.tz) + '</div></div><button class="btn sm" type="button" data-act="lgdel" data-f="' + esc(v.id) + '">Remove</button></div>'; }).join('') +
+      '<div class="f" style="margin:8px 0"><input id="lgName" placeholder="Lounge name (optional)" autocomplete="off" aria-label="Lounge name"></div><div class="btns"><button class="btn sm" type="button" data-act="lglog" data-f="' + esc(f.id) + '">Log a visit</button><a class="btn sm" href="' + PPURL + '" target="_blank" rel="noopener">Find lounges at ' + esc(f.from) + '</a></div>' +
+      '<div class="note" style="margin:8px 0 0">Lounge lists, opening hours and entry rules come from Priority Pass and change often. Check the app or the lounge page before you go.</div>';
+    return accSec('dlounge', 'Lounge', 'Priority Pass' + (mins >= 30 ? ' · ' + durTxt(mins) : ''), body);
+  }
+  function loungeSettings() {
+    var pp = ppS();
+    return '<div class="row" style="border-top:0"><div><div class="t">I have Priority Pass</div><div class="d">Shows lounge time on each flight and in layovers, and counts your visits.</div></div><input class="sw" type="checkbox" role="switch" data-ppf="on" aria-label="Priority Pass"' + (pp.on ? ' checked' : '') + '></div>' +
+      (pp.on ? '<div class="srow"><label for="pp-tier">Plan</label><select id="pp-tier" data-ppf="tier">' + ['Standard', 'Standard Plus', 'Prestige'].map(function (t) { return '<option' + ((pp.tier || 'Standard') === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+      '<div class="srow"><label for="pp-allow">Free visits a year (0 if unlimited)</label><input id="pp-allow" type="number" min="0" max="99" inputmode="numeric" data-ppf="allow" value="' + (+pp.allow || 0) + '" style="width:80px"></div>' +
+      '<div class="d" style="margin:6px 0">Used in the last 12 months: <b>' + ppUsed() + '</b></div>' : '');
+  }
+  function shareTok() { return (S.settings && S.settings.share) || ''; }
+  function shareUrl() { var u = lsGet('wingman-push-url') || ''; return u && shareTok() ? u.replace(/\/+$/, '') + '?t=' + shareTok() : ''; }
+  function familySettings() {
+    if (!bridgeOn()) return '<div class="d">Turn on always-on sync first (Google and backup). Family view uses the same connection.</div>';
+    if (!shareTok()) return '<div class="d">Make a private link your family can open on any phone. It shows your upcoming flights live: times, delays, gate and landing, with no app or login.</div><div class="btns" style="margin-top:8px"><button class="btn primary sm" data-act="famon">Start sharing</button></div>';
+    return '<div class="d">Anyone with this link can see your upcoming flights. Stop sharing to turn it off.</div><div class="f" style="margin:8px 0"><input id="famUrl" readonly value="' + esc(shareUrl()) + '" aria-label="Family link" onclick="this.select()"></div><div class="btns"><button class="btn primary sm" data-act="famshare">Share link</button><button class="btn sm" data-act="famcopy">Copy</button><button class="btn sm" data-act="famoff">Stop sharing</button></div>';
+  }
+  function shareFlights() {
+    var n = Date.now();
+    return S.flights.filter(function (f) { return !f.tracked && !f.cancelled && effArr(f) > n - 6 * 3600000 && AP[f.from] && AP[f.to]; }).slice(0, 12).map(function (f) {
+      return { id: f.id, no: f.no, airline: f.airline || '', from: f.from, to: f.to, fromName: AP[f.from].n, toName: AP[f.to].n, dep: f.dep, arr: f.arr, tz: AP[f.from].tz, tzTo: AP[f.to].tz, delay: f.delay || 0, gate: f.gate || '', terminal: f.terminal || '', cancelled: !!f.cancelled };
+    });
+  }
+  var shT = 0;
+  function shareQueue() { if (!shareTok() || !bridgeOn()) return; clearTimeout(shT); shT = setTimeout(shareSync, 4000); }
+  function shareSync() {
+    if (!shareTok() || !bridgeOn()) return Promise.resolve(false);
+    var nm = (S.travellers[0] && S.travellers[0].name || '').split(' ')[0];
+    return bPost('/g/share', { token: shareTok(), name: nm, flights: shareFlights() }).then(function () { return true; }, function () { return false; });
+  }
+  function randTok() { var a = new Uint8Array(18), t = ''; (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < a.length; i++) t += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(a[i] % 32); return t + 'x2'; }
+
+  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || h === 'journey' || h === 'passports') && h !== view) go(h); });
 
   /* ---------- forms ---------- */
   function bindForm() {
@@ -2457,6 +2533,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   applyAppearance();
   var h0 = location.hash.slice(1); if (h0 === 'journey' || h0 === 'passports') { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
   render();
+  var fm0 = /^flight-(.+)$/.exec(location.hash.slice(1)); if (fm0) setTimeout(function () { openDetail(fm0[1]); }, 400);
 })();
 </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
