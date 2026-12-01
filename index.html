@@ -539,6 +539,13 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .acc-b .kv { margin: 6px 0 0; }
 .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .srow:first-child { border-top: 0; }
+.ppc { position: relative; border-radius: 16px; padding: 16px 18px; margin: 4px 0 12px; color: #f3e7c3; background: linear-gradient(135deg, #1b1b1b 0%, #2b2616 100%); border: 1px solid #8a7a45; box-shadow: 0 6px 18px rgba(0,0,0,.25); aspect-ratio: 1.586; max-width: 360px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.ppc::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(200,170,90,.28), transparent 70%); }
+.ppc .pt { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #c9b676; position: relative; z-index: 1; }
+.ppc .pm { font-family: Georgia, 'Times New Roman', serif; font-size: 38px; color: #c9a84c; line-height: 1; position: relative; z-index: 1; }
+.ppc .pn { font-size: 18px; font-weight: 600; letter-spacing: .04em; position: relative; z-index: 1; }
+.ppc .pb { display: flex; justify-content: space-between; align-items: flex-end; font-size: 12px; color: #d9cfa8; position: relative; z-index: 1; }
+.ppc-img { display: block; width: 100%; max-width: 360px; border-radius: 14px; margin: 4px 0 12px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .srow label { font-weight: 500; }
 .srow select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 30px 8px 10px; min-height: 40px; min-width: 150px; max-width: 62%; }
 .card { padding: 12px 14px; gap: 8px; }
@@ -2343,10 +2350,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     else if (act === 'famshare') { var u1 = shareUrl(); if (navigator.share) navigator.share({ title: 'My flights on WingMan', text: 'Follow my flights live:', url: u1 }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(u1).then(function () { toast('Link copied'); }); }
     else if (act === 'lglog') { var lf = findFlight(el.getAttribute('data-f')), ln = ((document.getElementById('lgName') || {}).value || '').trim(); if (lf) { S.lounge = S.lounge || []; S.lounge.push({ id: 'l' + (S.nextId++), fid: lf.id, name: ln, at: Date.now() }); save(); ACCO.dlounge = true; openDetail(lf.id); toast('Visit logged'); } }
     else if (act === 'lgdel') { var lid = el.getAttribute('data-f'), lv0 = (S.lounge || []).filter(function (v) { return v.id === lid; })[0]; S.lounge = (S.lounge || []).filter(function (v) { return v.id !== lid; }); save(); if (lv0) { ACCO.dlounge = true; openDetail(lv0.fid); } }
+    else if (act === 'ppphotox') { S.ppPhoto = ''; save(); render(); }
     else if (act === 'clearkey') { try { localStorage.removeItem(ADBK); } catch (x) {} LIVE = {}; SR = {}; render(); toast('Key removed'); }
     else if (act === 'clear') { S.flights = []; S.alerts = []; save(); render(); toast('All flights cleared'); }
   });
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'ppPhoto' && e.target.files && e.target.files[0]) {
+      var pf0 = e.target.files[0], fr0 = new FileReader(); fr0.onload = function () { var im0 = new Image(); im0.onload = function () { var W = 720, sc0 = Math.min(1, W / im0.width), cv = document.createElement('canvas'); cv.width = Math.round(im0.width * sc0); cv.height = Math.round(im0.height * sc0); cv.getContext('2d').drawImage(im0, 0, 0, cv.width, cv.height); S.ppPhoto = cv.toDataURL('image/jpeg', 0.8); save(); render(); toast('Card photo saved', 'Stays on this phone and your synced backup.'); }; im0.src = fr0.result; }; fr0.readAsDataURL(pf0); return;
+    }
     if (e.target && e.target.id === 'impFile' && e.target.files && e.target.files[0]) { importData(e.target.files[0]); e.target.value = ''; return; }
     var pf = e.target.getAttribute && e.target.getAttribute('data-ppf');
     if (pf) { var pp0 = S.settings.pp = S.settings.pp || {}; pp0[pf] = e.target.type === 'checkbox' ? e.target.checked : (pf === 'allow' ? Math.max(0, Math.min(99, +e.target.value || 0)) : e.target.value); save(); render(); return; }
@@ -2366,12 +2377,18 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       '<div class="btns"><a class="btn primary sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open check-in</a>' + (f.ref ? '<button class="btn sm" type="button" data-copy="' + esc(f.ref) + '">Copy reference</button>' : '') + '</div></div>';
   }
   function ppS() { return (S.settings && S.settings.pp) || {}; }
+  function ppCard() {
+    var pp = ppS(), used = ppUsed(), allow = +pp.allow || 0;
+    if (S.ppPhoto) return '<img class="ppc-img" alt="Your lounge membership card" src="' + S.ppPhoto + '">';
+    var nm = pp.name || (S.travellers[0] && S.travellers[0].name) || '';
+    return '<div class="ppc" role="img" aria-label="Lounge membership card"><div class="pt"><span>Lounge membership</span><span>' + esc(pp.tier || 'Priority Pass') + '</span></div><div class="pm">P</div><div class="pn">' + esc(nm.toUpperCase()) + '</div><div class="pb"><span>' + (pp.card ? esc(pp.card) : 'Priority Pass') + '</span><span>' + (allow ? Math.max(0, allow - used) + ' of ' + allow + ' free visits left' : used + ' visits this year') + '</span></div></div>';
+  }
   function ppUsed() { var y = Date.now() - 365 * 86400000; return (S.lounge || []).filter(function (v) { return v.at > y; }).length; }
   function loungeCard(f) {
     var pp = ppS(); if (!pp.on || f.tracked || effDep(f) < Date.now() - 3600000) return '';
     var A = AP[f.from], d = effDep(f), ab = arriveBy(f), proc = isIntl(f) ? 75 : 45, mins = Math.round((d - 50 * 60000 - (ab + proc * 60000)) / 60000);
     var used = ppUsed(), allow = +pp.allow || 0, mine = (S.lounge || []).filter(function (v) { return v.fid === f.id; });
-    var body = '<div class="row" style="border-top:0"><div><div class="t">' + (mins >= 30 ? 'About ' + durTxt(mins) + ' for a lounge' : 'Little time for a lounge') + '</div><div class="d">If you reach ' + esc(A.n) + ' by ' + tf(ab, A.tz) + ', allow ' + proc + ' min for check-in and security, and leave the lounge 50 min before departure.</div></div></div>' +
+    var body = ppCard() + '<div class="row" style="border-top:0"><div><div class="t">' + (mins >= 30 ? 'About ' + durTxt(mins) + ' for a lounge' : 'Little time for a lounge') + '</div><div class="d">If you reach ' + esc(A.n) + ' by ' + tf(ab, A.tz) + ', allow ' + proc + ' min for check-in and security, and leave the lounge 50 min before departure.</div></div></div>' +
       '<dl class="kv"><dt>Membership</dt><dd>' + esc(pp.tier || 'Priority Pass') + '</dd><dt>Visits, last 12 months</dt><dd class="mono">' + used + (allow ? ' of ' + allow : '') + '</dd></dl>' +
       mine.map(function (v) { return '<div class="row"><div><div class="t">' + esc(v.name || 'Lounge visit') + '</div><div class="d">Logged ' + dfy(v.at, A.tz) + '</div></div><button class="btn sm" type="button" data-act="lgdel" data-f="' + esc(v.id) + '">Remove</button></div>'; }).join('') +
       '<div class="f" style="margin:8px 0"><input id="lgName" placeholder="Lounge name (optional)" autocomplete="off" aria-label="Lounge name"></div><div class="btns"><button class="btn sm" type="button" data-act="lglog" data-f="' + esc(f.id) + '">Log a visit</button><a class="btn sm" href="' + PPURL + '" target="_blank" rel="noopener">Find lounges at ' + esc(f.from) + '</a></div>' +
@@ -2381,7 +2398,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function loungeSettings() {
     var pp = ppS();
     return '<div class="row" style="border-top:0"><div><div class="t">I have Priority Pass</div><div class="d">Shows lounge time on each flight and in layovers, and counts your visits.</div></div><input class="sw" type="checkbox" role="switch" data-ppf="on" aria-label="Priority Pass"' + (pp.on ? ' checked' : '') + '></div>' +
-      (pp.on ? '<div class="srow"><label for="pp-tier">Plan</label><select id="pp-tier" data-ppf="tier">' + ['Standard', 'Standard Plus', 'Prestige'].map(function (t) { return '<option' + ((pp.tier || 'Standard') === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+      (pp.on ? ppCard() + '<div class="srow"><label for="pp-name">Name on card</label><input id="pp-name" data-ppf="name" value="' + esc(pp.name || '') + '" placeholder="Your name" autocomplete="off" style="width:60%"></div>' +
+      '<div class="srow"><label for="pp-card">Card or plan name</label><input id="pp-card" data-ppf="card" value="' + esc(pp.card || '') + '" placeholder="e.g. Foris Visa Platinum" autocomplete="off" style="width:60%"></div>' +
+      '<div class="srow"><label for="ppPhoto">Photo of your card</label><input id="ppPhoto" type="file" accept="image/*" style="width:60%"></div>' + (S.ppPhoto ? '<div class="btns" style="margin-bottom:8px"><button class="btn sm" type="button" data-act="ppphotox">Remove photo</button></div>' : '') +
+      '<div class="srow"><label for="pp-tier">Plan</label><select id="pp-tier" data-ppf="tier">' + ['Standard', 'Standard Plus', 'Prestige'].map(function (t) { return '<option' + ((pp.tier || 'Standard') === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
       '<div class="srow"><label for="pp-allow">Free visits a year (0 if unlimited)</label><input id="pp-allow" type="number" min="0" max="99" inputmode="numeric" data-ppf="allow" value="' + (+pp.allow || 0) + '" style="width:80px"></div>' +
       '<div class="d" style="margin:6px 0">Used in the last 12 months: <b>' + ppUsed() + '</b></div>' : '');
   }
