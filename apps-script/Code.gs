@@ -155,10 +155,17 @@ function runDevice(rec, now) {
     var key = 'pp:' + p.id + ':' + mark; ppLive[key] = 1; if (rec.pp[key]) return;
     pushes.push({ fid: 'pp', k: key, title: 'Passport expires in ' + (d >= 60 ? Math.round(d / 30) + ' months' : d + ' days'), body: p.holder + '\u2019s ' + p.country + ' passport expires ' + p.exp + '. Many countries want 6 months left on arrival.', pp: key });
   });
+  (rec.tks || []).forEach(function (t) {
+    (t.l || []).forEach(function (m) {
+      var due = t.at - m * 60000; if (!(now >= due && now < t.at && now - due < 3 * 3600000)) return;
+      var lead = m >= 1440 ? Math.round(m / 1440) + (m >= 2880 || m === 10080 ? ' days' : ' day') : m >= 60 ? Math.round(m / 60) + (m >= 120 ? ' hours' : ' hour') : m + ' minutes';
+      pushes.push({ fid: 'tk:' + t.id, k: ':' + m, title: t.k + ' ticket in ' + lead, body: t.t, url: '#tickets' });
+    });
+  });
   var gone = false;
   pushes.forEach(function (c) {
     var k = c.fid + c.k; if (c.pp ? rec.pp[c.pp] : rec.sent[k]) return; if (gone) return; if (c.pp) rec.pp[c.pp] = now; else rec.sent[k] = now;
-    var r = sendPush(rec.sub, { title: c.title, body: c.body, tag: k, url: c.fid && c.fid !== 'pp' ? '#flight-' + c.fid : '#alerts' }); if (r.getResponseCode() === 404 || r.getResponseCode() === 410) gone = true;
+    var r = sendPush(rec.sub, { title: c.title, body: c.body, tag: k, url: c.url || (c.fid && c.fid !== 'pp' ? '#flight-' + c.fid : '#alerts') }); if (r.getResponseCode() === 404 || r.getResponseCode() === 410) gone = true;
   });
   if (rec.shareTok) {
     var sp = PropertiesService.getScriptProperties(), sk = 'share:' + rec.shareTok, sr = sp.getProperty(sk);
@@ -302,7 +309,8 @@ function doPost(e) {
       var flights = (Array.isArray(b.flights) ? b.flights : []).slice(0, 20).map(function (f) { return { id: String(f.id), no: String(f.no), from: String(f.from), to: String(f.to), dep: +f.dep, arr: +f.arr, tz: String(f.tz || 'UTC'), fromName: String(f.fromName || f.from), toName: String(f.toName || f.to), intl: !!f.intl, delay: +f.delay || 0, gate: String(f.gate || ''), terminal: String(f.terminal || ''), cancelled: !!f.cancelled }; });
       var old = (rec && rec.st) || {}, st = {}; flights.forEach(function (f) { if (old[f.id]) st[f.id] = old[f.id]; });
       var pps = (Array.isArray(b.passports) ? b.passports : []).slice(0, 12).map(function (p) { return { id: String(p.id), holder: String(p.holder || '').slice(0, 60), country: String(p.country || '').slice(0, 40), exp: String(p.exp || '').slice(0, 10) }; });
-      props.setProperty(k, JSON.stringify({ shareTok: /^[A-Za-z0-9]{20,40}$/.test(String(b.shareTok || '')) ? String(b.shareTok) : '', sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
+      var tks = (Array.isArray(b.tickets) ? b.tickets : []).slice(0, 12).map(function (t) { return { id: String(t.id).slice(0, 20), t: String(t.t || '').slice(0, 40), k: String(t.k || '').slice(0, 12), at: +t.at || 0, l: (Array.isArray(t.l) ? t.l : []).slice(0, 7).map(Number).filter(function (x) { return x > 0; }) }; }).filter(function (t) { return t.at; });
+      props.setProperty(k, JSON.stringify({ tks: tks, shareTok: /^[A-Za-z0-9]{20,40}$/.test(String(b.shareTok || '')) ? String(b.shareTok) : '', sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
       return out({ ok: true, flights: flights.length });
     }
     if (b.action === '/test') {
