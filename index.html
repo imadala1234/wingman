@@ -479,10 +479,11 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 .f .chipx input, .chipx input { width: 14px; height: 14px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
 .f input.sw { width: 46px; height: 28px; min-height: 0; padding: 0; }
 .chipx:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--bg)); font-weight: 600; }
-.pcov.tk { padding-top: 14%; }
-.pcov.tk .pc-k { position: absolute; top: 9px; left: 10px; width: 50px; height: 24px; stroke-width: 1.6; }
-.pcov.tk .pc-c { margin-top: auto; }
-.pcov.tk .pc-d { margin-bottom: auto; margin-top: 8px; }
+.pcov.tk { padding: 18px 8% 18px; }
+.pcov.tk .pc-k { position: static; margin-top: 0; width: 82px; height: 44px; stroke-width: 1.4; flex: none; }
+.pcov.tk .pc-c { margin-top: 34px; }
+.pcov.tk .pc-d { margin-top: 8px; }
+.pcov.tk .pc-t { margin-top: auto; width: 30px; height: 20px; stroke-width: 1.6; opacity: .85; flex: none; }
 .pcov .pc-d { margin-top: 6px; font-size: 11px; letter-spacing: .08em; opacity: .9; }
 .pcov .pc-chip { margin-top: 8px; width: 22px; height: 14px; border: 1.2px solid currentColor; border-radius: 2px; display: grid; place-items: center; opacity: .9; }
 .pcov .pc-chip::after { content: ""; width: 6px; height: 6px; border: 1.2px solid currentColor; border-radius: 50%; }
@@ -1263,14 +1264,15 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     Hotel: ['2 5 20 15', '<path d="M3 19V6M3 15h18v4M21 15v-2.5A3.5 3.5 0 0 0 17.5 9H11v6"/><circle cx="7" cy="11" r="1.6"/>'],
     Other: ['3 5 18 14', '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.5"/>']
   };
-  function tkSym(k) { var y = TK_SYM[k] || TK_SYM.Other; return '<svg class="pc-k" viewBox="' + y[0] + '" preserveAspectRatio="xMinYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><title>' + esc(k || 'Ticket') + '</title>' + y[1] + '</svg>'; }
+  function tkSym(k) { var y = TK_SYM[k] || TK_SYM.Other; return '<svg class="pc-k" viewBox="' + y[0] + '" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><title>' + esc(k || 'Ticket') + '</title>' + y[1] + '</svg>'; }
+  function tkTicketSym() { return '<svg class="pc-t" viewBox="3 5 18 14" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TK_SYM.Other[1] + '</svg>'; }
   function tkDate(t) { if (!t.date) return ''; var d = Date.parse(t.date + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d); }
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
   function ticketCover(t) {
     var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
     return '<button type="button" class="pcov tk" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (t.file ? '#6FD99B' : '#FFC24D') + '">' +
       '<span class="pc-x" title="' + (t.file ? 'File saved' : 'No file') + '"></span>' + tkSym(t.kind) +
-      '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + '</button>';
+      '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + tkTicketSym() + '</button>';
   }
   function pushTickets() {
     var n = Date.now();
