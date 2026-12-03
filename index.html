@@ -465,6 +465,7 @@ legend { font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; tex
 .pcov .pc-c { margin-top: 12%; font-weight: 400; letter-spacing: .26em; margin-right: -.26em; text-transform: uppercase; line-height: 1.25; text-wrap: balance; }
 .pcov .pc-p { margin-top: 7%; font-size: 10px; letter-spacing: .3em; margin-right: -.3em; opacity: .92; }
 .pcov .pc-n { margin-top: auto; font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
+.pcov .pc-d { margin-top: 6px; font-size: 11px; letter-spacing: .08em; opacity: .9; }
 .pcov .pc-chip { margin-top: 8px; width: 22px; height: 14px; border: 1.2px solid currentColor; border-radius: 2px; display: grid; place-items: center; opacity: .9; }
 .pcov .pc-chip::after { content: ""; width: 6px; height: 6px; border: 1.2px solid currentColor; border-radius: 50%; }
 .pcov .pc-x { position: absolute; top: 7px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #6FD99B); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
@@ -723,7 +724,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     }).then(function () { G.dirty = false; });
   }
   function gFix() {
-    if (!S.tracked) S.tracked = []; if (!S.airports) S.airports = {}; regSaved(); if (!S.travellers) S.travellers = []; if (!S.alerts) S.alerts = []; if (!S.lounge) S.lounge = []; if (!S.flights) S.flights = []; if (!S.passports) S.passports = [];
+    if (!S.tracked) S.tracked = []; if (!S.airports) S.airports = {}; regSaved(); if (!S.travellers) S.travellers = []; if (!S.alerts) S.alerts = []; if (!S.lounge) S.lounge = []; if (!S.tickets) S.tickets = []; if (!S.flights) S.flights = []; if (!S.passports) S.passports = [];
     if (!S.settings) S.settings = { push: true, checkin: true, leave: true, delay: true, gate: true, boarding: true, checkinHrs: 24, leaveMins: 150 };
   }
   function bridgeSync(interactive) {
@@ -980,6 +981,11 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     else { var n = unreadCount(); right = '<button class="bell" type="button" data-go="alerts" aria-label="Alerts' + (n ? ', ' + n + ' unread' : '') + '">' + IC.bell + (n ? '<span class="badge">' + n + '</span>' : '') + '</button>'; }
     return stick('<div class="pagehead"><div class="titles">' + (o.eyebrow ? '<span class="label">' + o.eyebrow + '</span>' : '') + '<h1>' + title + '</h1></div>' + right + '</div>');
   }
+  function segThree(label, key, items, cur, dotKey) {
+    return stick('<div class="seg" role="tablist" aria-label="' + label + '">' + items.map(function (a) {
+      return '<button type="button" class="seg-b" role="tab" aria-selected="' + (cur === a[0]) + '" data-' + key + '="' + a[0] + '">' + a[1] + (dotKey === a[0] ? '<span class="dotw" title="Needs attention"></span>' : '') + '</button>';
+    }).join('') + '</div>');
+  }
   function segTwo(label, key, a, b, cur, dot) {
     return stick('<div class="seg two" role="tablist" aria-label="' + label + '">' +
       '<button type="button" class="seg-b" role="tab" aria-selected="' + (cur === a[0]) + '" data-' + key + '="' + a[0] + '">' + a[1] + '</button>' +
@@ -1220,6 +1226,77 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     var p = S.passports.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     detail = '__pp:' + id; var sh = document.getElementById('sheet'); sh.innerHTML = passportSheet(p); sh.hidden = false;
   }
+
+  /* ---------- tickets: upload and keep any ticket as a card ---------- */
+  var TK_KINDS = ['Flight', 'Train', 'Bus', 'Ferry', 'Event', 'Hotel', 'Other'];
+  var TK_COL = { Flight: '#17284F', Train: '#1F4D3A', Bus: '#5A2A2A', Ferry: '#0F4A5C', Event: '#4A2860', Hotel: '#4A3A1F', Other: '#2E3440' };
+  var TK_ICON = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 20a4 4 0 0 1 4-4h40a4 4 0 0 1 4 4v7a5 5 0 0 0 0 10v7a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4v-7a5 5 0 0 0 0-10z"/><path d="M40 16v32" stroke-dasharray="3 3"/><path d="M18 27h14M18 35h10" opacity=".7"/></svg>';
+  function tkDate(t) { if (!t.date) return ''; var d = Date.parse(t.date + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d); }
+  function tkPast(t) { var d = Date.parse((t.date || '') + 'T23:59:59Z'); return !isNaN(d) && d < Date.now() - 86400000; }
+  function ticketCover(t) {
+    var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
+    return '<button type="button" class="pcov" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + (t.holder ? ', ' + esc(t.holder) : '') + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (t.file ? '#6FD99B' : '#FFC24D') + '">' +
+      '<span class="pc-x" title="' + (t.file ? 'File saved' : 'No file') + '"></span>' + TK_ICON + '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' +
+      '<span class="pc-p">' + esc((t.kind || 'Ticket').toUpperCase()) + ' TICKET</span>' + (t.date ? '<span class="pc-d">' + esc(tkDate(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + '<span class="pc-n">' + esc(t.holder || '') + '</span></button>';
+  }
+  function ticketsBody() {
+    var ts = (S.tickets || []).slice().sort(function (a, b) { var pa = tkPast(a), pb = tkPast(b); if (pa !== pb) return pa ? 1 : -1; return String(a.date || '9999').localeCompare(String(b.date || '9999')); });
+    return '<section class="section">' + (ts.length ? '<div class="pgrid">' + ts.map(ticketCover).join('') + '</div>' : '<div class="card">' + emptyCard('passport', 'No tickets yet', 'Tap the + button to add a ticket. Keep PDFs and screenshots here, even offline.') + '</div>') + '</section>';
+  }
+  function findTicket(id) { return (S.tickets || []).filter(function (t) { return t.id === id; })[0]; }
+  function ticketSheet(t) {
+    return '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" data-act="back">Back</button><span class="pill">' + esc(t.kind || 'Ticket') + '</span></div></div><div class="sheet-scroll gut"><div class="sheet-in">' +
+      '<div class="card dpinfo"><span class="label">' + esc(t.kind || 'Ticket') + ' ticket</span><div class="t" style="font-size:20px;font-weight:700;margin:6px 0 10px;overflow-wrap:anywhere">' + esc(t.title || 'Ticket') + '</div><dl class="kv">' +
+      (t.holder ? '<dt>Traveller</dt><dd>' + esc(t.holder) + '</dd>' : '') + (t.date ? '<dt>Date</dt><dd class="mono">' + esc(tkDate(t)) + '</dd>' : '') + (t.ref ? '<dt>Reference</dt><dd class="mono">' + esc(t.ref) + '<button class="copy" data-copy="' + esc(t.ref) + '">Copy</button></dd>' : '') +
+      '<dt>File</dt><dd>' + (t.file ? esc(t.file.name) : 'None added') + '</dd></dl>' + (t.notes ? '<div class="note" style="margin-top:8px;overflow-wrap:anywhere">' + esc(t.notes) + '</div>' : '') + '</div>' +
+      '<div class="btns">' + (t.file ? '<button class="btn primary" type="button" data-tkview="' + esc(t.id) + '">View ticket</button>' : '') + '<button class="btn" type="button" data-tkedit="' + esc(t.id) + '">Edit</button><button class="btn danger" type="button" data-tkdel="' + esc(t.id) + '">Delete</button></div></div></div>';
+  }
+  function openTicket(id) { var t = findTicket(id); if (!t) return; detail = '__tk:' + id; var sh = document.getElementById('sheet'); sh.innerHTML = ticketSheet(t); sh.hidden = false; }
+  function openTicketEdit(id) {
+    var t = findTicket(id) || { id: '', kind: 'Flight', title: '', holder: '', date: '', ref: '', notes: '', file: null }, isNew = !t.id, pend = null;
+    var names = S.travellers.map(function (x) { return x.name; }); S.passports.forEach(function (q) { if (names.indexOf(q.holder) < 0) names.push(q.holder); });
+    var sh = document.getElementById('sheet'); detail = '__tk:' + (id || 'new');
+    sh.innerHTML = '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" type="button" data-act="back">Cancel</button></div></div><div class="sheet-scroll gut"><div class="sheet-in"><form id="tkForm" novalidate><fieldset><legend>' + (isNew ? 'Add ticket' : 'Edit ticket') + '</legend>' +
+      '<div class="f full"><label for="tkfile">Ticket file (PDF or image)</label><input id="tkfile" type="file" accept="application/pdf,image/*"><div class="note" id="tkmsg" style="margin-top:6px">' + (t.file ? 'Saved: ' + esc(t.file.name) + '. Choose another to replace it.' : 'Saved on this phone, so it opens offline.') + '</div></div>' +
+      '<div class="f full"><label for="tktitle">Title</label><input id="tktitle" value="' + esc(t.title) + '" placeholder="e.g. Sydney to Singapore" autocomplete="off"></div>' +
+      '<div class="f"><label for="tkkind">Type</label><select id="tkkind">' + TK_KINDS.map(function (k) { return '<option' + (t.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div class="f"><label for="tkdate">Date</label><input id="tkdate" type="date" value="' + esc(t.date || '') + '"></div>' +
+      '<div class="f full"><label for="tkholder">Traveller</label><input id="tkholder" list="tkNames" value="' + esc(t.holder || '') + '" autocomplete="off"><datalist id="tkNames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="f full"><label for="tkref">Booking reference or ticket number</label><input id="tkref" class="caps" value="' + esc(t.ref || '') + '" autocomplete="off"></div>' +
+      '<div class="f full"><label for="tknotes">Notes</label><input id="tknotes" value="' + esc(t.notes || '') + '" autocomplete="off"></div></fieldset>' +
+      '<div class="btns"><button class="btn primary" type="submit">Save ticket</button></div></form></div></div>';
+    sh.hidden = false;
+    var fi = sh.querySelector('#tkfile'), ti = sh.querySelector('#tktitle');
+    fi.addEventListener('change', function () {
+      var f = fi.files && fi.files[0]; if (!f) return; var m = sh.querySelector('#tkmsg');
+      if (f.size > 12 * 1024 * 1024) { m.textContent = 'That file is over 12 MB.'; fi.value = ''; return; }
+      pend = f; m.textContent = 'Ready: ' + f.name; if (!ti.value.trim()) ti.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40);
+    });
+    sh.querySelector('#tkForm').addEventListener('submit', function (ev) {
+      ev.preventDefault(); var g = function (i) { return (sh.querySelector('#' + i).value || '').trim(); };
+      if (!g('tktitle') && !pend && !t.file) { sh.querySelector('#tkmsg').textContent = 'Add a file or a title.'; return; }
+      S.tickets = S.tickets || []; var rec = isNew ? { id: 't' + Date.now().toString(36) } : t;
+      rec.title = g('tktitle') || (pend ? pend.name.replace(/\.[^.]+$/, '') : 'Ticket'); rec.kind = g('tkkind'); rec.date = g('tkdate'); rec.holder = g('tkholder'); rec.ref = g('tkref'); rec.notes = g('tknotes');
+      var done = function () { if (isNew) S.tickets.push(rec); save(); openTicket(rec.id); render(); toast('Ticket saved'); };
+      if (!pend) { done(); return; }
+      var key = 'tk' + rec.id + Date.now().toString(36);
+      idbDo('readwrite', function (st) { return st.put(pend, key); }).then(function () {
+        if (rec.file && rec.file.key) idbDo('readwrite', function (st) { return st.delete(rec.file.key); }).catch(function () {});
+        rec.file = { key: key, name: pend.name || 'Ticket', type: pend.type || '' }; done();
+        if (gOk()) gUpload(pend).then(function (r) { rec.file.drive = r && r.webViewLink || ''; save(); }, function () {});
+      }, function () { sh.querySelector('#tkmsg').textContent = 'Could not save the file on this phone.'; });
+    });
+  }
+  function showTicket(id) {
+    var t = findTicket(id); if (!t || !t.file) return;
+    idbDo('readonly', function (st) { return st.get(t.file.key); }).then(function (blob) {
+      if (!blob) { toast('File not on this phone', t.file.drive ? 'Open it from your Drive folder, or add it again here.' : 'It was added on another device. Add it again here.'); return; }
+      var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(t.file.type || blob.type), v = document.createElement('div');
+      v.id = 'passview'; v.setAttribute('data-u', u);
+      v.innerHTML = '<div class="pv-bar"><span>' + esc(t.title) + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Ticket" src="' + u + '"></iframe>' : '<img alt="Ticket" src="' + u + '">');
+      document.body.appendChild(v);
+    }, function () { toast('Could not open the file'); });
+  }
   function passportsBody() {
     var h = '', ps = S.passports.slice().sort(function (a, b) { return pdays(a) - pdays(b); });
     h += '<section class="section">' + (ps.length ? '<div class="pgrid">' + ps.map(passportCover).join('') + '</div>' : '<div class="card">' + emptyCard('passport', 'No passports yet', 'Tap the + button to add a traveller and their passport.') + '</div>') + noPassportCards() +
@@ -1228,7 +1305,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   }
   function travellerView() {
     var att = S.passports.some(needsAttention);
-    return head('Traveller') + segTwo('Traveller sections', 'tsub', ['journey', 'My Journey'], ['passports', 'Passports'], tsub, att) + (tsub === 'passports' ? passportsBody() : journeyBody());
+    return head('Traveller') + segThree('Traveller sections', 'tsub', [['journey', 'My Journey'], ['passports', 'Passports'], ['tickets', 'Tickets']], tsub, att ? 'passports' : '') + (tsub === 'passports' ? passportsBody() : tsub === 'tickets' ? ticketsBody() : journeyBody());
   }
 
   /* ---------- live status and weather (live forecast) ---------- */
@@ -2237,8 +2314,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function go(v) {
     if (v === 'prev') v = prev || 'home';
     var sp = String(v).split(':'); v = sp[0];
-    if (v === 'journey' || v === 'passports') { sp[1] = v; v = 'traveller'; }
-    if (v === 'traveller' && (sp[1] === 'journey' || sp[1] === 'passports')) tsub = sp[1];
+    if (v === 'journey' || v === 'passports' || v === 'tickets') { sp[1] = v; v = 'traveller'; }
+    if (v === 'traveller' && (sp[1] === 'journey' || sp[1] === 'passports' || sp[1] === 'tickets')) tsub = sp[1];
     if (ALL.indexOf(v) < 0) v = 'home';
     if (MAIN.indexOf(v) < 0 && MAIN.indexOf(view) >= 0) prev = view;
     view = v; try { history.replaceState(null, '', '#' + v); } catch (e) { location.hash = v; }
@@ -2267,8 +2344,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
     if (!el) return;
+    if (el.hasAttribute('data-fab') && view === 'traveller' && tsub === 'tickets') { openTicketEdit(''); return; }
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
     if (el.hasAttribute('data-mapwx')) { mapWx = !mapWx; render(); return; }
     if (el.hasAttribute('data-lview')) { lview = el.getAttribute('data-lview'); render(); document.getElementById('scroll').scrollTop = 0; return; }
@@ -2298,6 +2376,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     if (el.hasAttribute('data-live')) { liveSel = el.getAttribute('data-live'); if (view !== 'live') go('live'); else render(); return; }
     if (el.hasAttribute('data-go')) { go(el.getAttribute('data-go')); return; }
     if (el.hasAttribute('data-open')) { e.preventDefault(); openDetail(el.getAttribute('data-open')); return; }
+    if (el.hasAttribute('data-tkopen')) { openTicket(el.getAttribute('data-tkopen')); return; }
+    if (el.hasAttribute('data-tkview')) { showTicket(el.getAttribute('data-tkview')); return; }
+    if (el.hasAttribute('data-tkedit')) { openTicketEdit(el.getAttribute('data-tkedit')); return; }
+    if (el.hasAttribute('data-tkdel')) {
+      if (el.getAttribute('data-armed')) { var tid = el.getAttribute('data-tkdel'), tt = findTicket(tid); S.tickets = (S.tickets || []).filter(function (x) { return x.id !== tid; }); if (tt && tt.file && tt.file.key) idbDo('readwrite', function (st) { return st.delete(tt.file.key); }).catch(function () {}); save(); closeDetail(); toast('Ticket deleted'); }
+      else { el.setAttribute('data-armed', '1'); el.textContent = 'Tap again to delete'; }
+      return;
+    }
     if (el.hasAttribute('data-ppen')) { openPassport(el.getAttribute('data-ppen')); return; }
     if (el.hasAttribute('data-ppedit')) { openPassportEdit(el.getAttribute('data-ppedit')); return; }
     if (el.hasAttribute('data-reveal')) { var rid = el.getAttribute('data-reveal'); revealed[rid] = !revealed[rid]; if (String(detail).indexOf('__pp:') === 0) openPassport(detail.slice(5)); else render(); return; }
@@ -2427,7 +2513,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   }
   function randTok() { var a = new Uint8Array(18), t = ''; (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < a.length; i++) t += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(a[i] % 32); return t + 'x2'; }
 
-  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || h === 'journey' || h === 'passports') && h !== view) go(h); });
+  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || h === 'journey' || h === 'passports' || h === 'tickets') && h !== view) go(h); });
 
   /* ---------- forms ---------- */
   function bindForm() {
@@ -2551,7 +2637,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   var dl = document.getElementById('apts');
   dl.innerHTML = Object.keys(AP).map(function (k) { return '<option value="' + k + '">' + AP[k].n + '</option>'; }).join('');
   applyAppearance();
-  var h0 = location.hash.slice(1); if (h0 === 'journey' || h0 === 'passports') { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
+  var h0 = location.hash.slice(1); if (h0 === 'journey' || h0 === 'passports' || h0 === 'tickets') { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
   render();
   var fm0 = /^flight-(.+)$/.exec(location.hash.slice(1)); if (fm0) setTimeout(function () { openDetail(fm0[1]); }, 400);
 })();
