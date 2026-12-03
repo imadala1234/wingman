@@ -529,6 +529,15 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 #passview { position: fixed; inset: 0; z-index: 9000; background: #fff; display: flex; flex-direction: column; }
 #passview .pv-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; background: #fff; color: #111; border-bottom: 1px solid #ddd; font: 600 14px var(--f-body); }
 #passview .pv-bar .btn { color: #111; border-color: #bbb; background: #f4f4f4; }
+#passview.tkv .pv-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#passview .pv-act { display: flex; gap: 8px; align-items: center; flex: none; }
+#passview .pv-act .ibtn { background: #f4f4f4; border-color: #bbb; color: #111; }
+#passview .pv-stage { flex: 1; min-height: 0; overflow: hidden; position: relative; touch-action: none; user-select: none; -webkit-user-select: none; background: #e6eaf1; }
+#passview .pv-doc { transform-origin: 0 0; width: 100%; will-change: transform; }
+#passview .pv-doc canvas { display: block; width: 100%; height: auto; background: #fff; margin: 0 0 8px; box-shadow: 0 1px 6px rgba(0,0,0,.18); }
+#passview .pv-doc img { display: block; width: 100%; object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
+#passview .pv-load { padding: 40px 20px; text-align: center; color: #333; }
+#passview .pv-hint { text-align: center; font-size: 12px; color: #667; padding: 6px 10px calc(env(safe-area-inset-bottom, 0px) + 8px); background: #fff; }
 #passview iframe { flex: 1; border: 0; width: 100%; background: #fff; }
 #passview .pv-img { flex: 1; overflow: auto; display: grid; place-items: center; padding: 10px; }
 #passview .pv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -1348,17 +1357,86 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       }, function () { sh.querySelector('#tkmsg').textContent = 'Could not save the file on this phone.'; });
     });
   }
-  function showBlob(title, blob, type) {
-    var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(type || blob.type), v = document.createElement('div');
-    v.id = 'passview'; v.setAttribute('data-u', u);
-    v.innerHTML = '<div class="pv-bar"><span>' + esc(title) + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Ticket" src="' + u + '"></iframe>' : '<img alt="Ticket" src="' + u + '">');
+  var PV_SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M6 11H5.5A1.5 1.5 0 0 0 4 12.5v6A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H18"/></svg>';
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'vendor/pdf.min.js'; sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; res(window.pdfjsLib); }; sc.onerror = function () { rej(new Error('pdf.js')); }; document.head.appendChild(sc); });
+  }
+  function renderPdfInto(blob, doc, stage) {
+    return blob.arrayBuffer().then(function (buf) { return loadPdfJs().then(function (lib) { return lib.getDocument({ data: buf }).promise; }); }).then(function (pdf) {
+      var W = stage.clientWidth || 360, q = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3), n = Math.min(pdf.numPages, 12), chain = Promise.resolve();
+      for (var i = 1; i <= n; i++) (function (pn) {
+        chain = chain.then(function () { return pdf.getPage(pn).then(function (pg) {
+          var v0 = pg.getViewport({ scale: 1 }), cs = W / v0.width, rs = cs * q; while (v0.width * rs * v0.height * rs > 9e6) rs *= 0.85;
+          var vp = pg.getViewport({ scale: rs }), cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+          doc.appendChild(cv); return pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        }); });
+      })(i);
+      return chain;
+    });
+  }
+  function pzAttach(stage, doc) {
+    var sc = 1, x = 0, y = 0, pts = {}, pinch = null, lastTap = 0, tapPos = null, moved = 0;
+    function clampS(v) { return Math.max(1, Math.min(6, v)); }
+    function apply() {
+      var cw = doc.offsetWidth * sc, ch = doc.offsetHeight * sc, vw = stage.clientWidth, vh = stage.clientHeight;
+      x = cw <= vw ? (vw - cw) / 2 : Math.min(0, Math.max(vw - cw, x));
+      y = ch <= vh ? (vh - ch) / 2 : Math.min(0, Math.max(vh - ch, y));
+      doc.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + sc + ')';
+    }
+    function zoomAt(px, py, ns) { ns = clampS(ns); var cx = (px - x) / sc, cy = (py - y) / sc; sc = ns; x = px - cx * sc; y = py - cy * sc; apply(); }
+    function rel(e) { var r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function ids() { return Object.keys(pts); }
+    stage.addEventListener('pointerdown', function (e) {
+      try { stage.setPointerCapture(e.pointerId); } catch (x0) {}
+      pts[e.pointerId] = rel(e); moved = 0;
+      var k = ids();
+      if (k.length === 2) { var a = pts[k[0]], b = pts[k[1]], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: sc, cx: (mx - x) / sc, cy: (my - y) / sc }; }
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId]) return; var p = rel(e), k = ids(), old = pts[e.pointerId];
+      if (k.length >= 2 && pinch) {
+        pts[e.pointerId] = p; var a = pts[k[0]], b = pts[k[1]], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        sc = clampS(pinch.s0 * d / pinch.d0); x = mx - pinch.cx * sc; y = my - pinch.cy * sc; moved = 99; apply();
+      } else { x += p.x - old.x; y += p.y - old.y; moved += Math.abs(p.x - old.x) + Math.abs(p.y - old.y); pts[e.pointerId] = p; apply(); }
+    });
+    function up(e) {
+      var was = ids().length, p = pts[e.pointerId]; delete pts[e.pointerId]; if (ids().length < 2) pinch = null;
+      if (was === 1 && p && moved < 8) { var n = Date.now(); if (n - lastTap < 320 && tapPos && Math.hypot(p.x - tapPos.x, p.y - tapPos.y) < 30) { lastTap = 0; if (sc > 1.05) { sc = 1; apply(); } else zoomAt(p.x, p.y, 2.5); } else { lastTap = n; tapPos = p; } }
+      if (ids().length === 1) { var kk = ids()[0]; pts[kk] = pts[kk]; }
+    }
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', function (e) { e.preventDefault(); var p = rel(e); if (e.ctrlKey || e.metaKey) zoomAt(p.x, p.y, sc * Math.exp(-e.deltaY * 0.01)); else { x -= e.deltaX; y -= e.deltaY; apply(); } }, { passive: false });
+    window.addEventListener('resize', apply);
+    apply(); return { apply: apply };
+  }
+  function pvShare() {
+    var d = window.__pvShare; if (!d) return; var file = null;
+    try { file = new File([d.blob], d.name || 'ticket', { type: d.blob.type || d.type || 'application/octet-stream' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: d.title }).catch(function () {});
+    else if (d.link && navigator.share) navigator.share({ title: d.title, url: d.link }).catch(function () {});
+    else if (d.link) window.open(d.link, '_blank');
+    else toast('Sharing is not available here', 'Open WingMan on your iPhone to share this ticket.');
+  }
+  function showBlob(title, blob, type, name, link) {
+    var isPdf = /pdf/i.test(type || blob.type), v = document.createElement('div');
+    v.id = 'passview'; v.className = 'tkv'; window.__pvShare = { blob: blob, name: name, type: type, title: title, link: link };
+    v.innerHTML = '<div class="pv-bar"><span class="pv-t">' + esc(title) + '</span><span class="pv-act"><button type="button" class="ibtn" data-pvshare="1" aria-label="Share ticket">' + PV_SHARE_SVG + '</button><button type="button" class="btn sm" data-pvclose="1">Close</button></span></div><div class="pv-stage"><div class="pv-doc"></div></div><div class="pv-hint">Pinch to zoom, double-tap to zoom in or out</div>';
     document.body.appendChild(v);
+    var stage = v.querySelector('.pv-stage'), doc = v.querySelector('.pv-doc'), pz;
+    if (isPdf) {
+      doc.innerHTML = '<div class="pv-load">Opening ticket...</div>'; pz = pzAttach(stage, doc);
+      renderPdfInto(blob, doc, stage).then(function () { var l = doc.querySelector('.pv-load'); if (l) l.remove(); pz.apply(); }, function () { doc.innerHTML = '<div class="pv-load">Could not open this PDF here. Use Share to open it in another app.</div>'; pz.apply(); });
+    } else {
+      var u = URL.createObjectURL(blob); v.setAttribute('data-u', u);
+      var im = new Image(); im.alt = 'Ticket'; im.draggable = false; im.style.height = stage.clientHeight + 'px'; im.onload = function () { pz.apply(); }; im.src = u; doc.appendChild(im); pz = pzAttach(stage, doc);
+    }
   }
   function driveIdOf(url) { var m = /\/d\/([A-Za-z0-9_-]{10,})/.exec(url || '') || /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url || ''); return m ? m[1] : ''; }
   function showTicket(id) {
     var t = findTicket(id); if (!t || !t.file) return;
     idbDo('readonly', function (st) { return st.get(t.file.key); }).then(function (blob) {
-      if (blob) { showBlob(t.title, blob, t.file.type); return; }
+      if (blob) { showBlob(t.title, blob, t.file.type, t.file.name, t.file.drive); return; }
       var did = t.file.driveId || driveIdOf(t.file.drive);
       if (did && bridgeOn()) {
         toast('Getting your ticket', 'Downloading it from your Drive folder.');
@@ -1366,7 +1444,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
           var bin = atob(j.b64 || ''), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
           var bl = new Blob([arr], { type: j.mime || t.file.type || 'application/octet-stream' });
           idbDo('readwrite', function (st) { return st.put(bl, t.file.key); }).catch(function () {});
-          t.file.type = t.file.type || j.mime || ''; showBlob(t.title, bl, j.mime || t.file.type);
+          t.file.type = t.file.type || j.mime || ''; showBlob(t.title, bl, j.mime || t.file.type, t.file.name, t.file.drive);
         }, function (e) { toast('Could not get the ticket', (e && e.message) || 'Check your connection and try again.'); });
       } else if (t.file.drive) {
         toast('File not on this phone', 'Opening it from your Drive folder.'); window.open(t.file.drive, '_blank');
@@ -2090,7 +2168,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     });
   }
   var WL = null;
-  function closePass() { var v = document.getElementById('passview'); if (v) { var u = v.getAttribute('data-u'); if (u) URL.revokeObjectURL(u); v.remove(); } try { if (WL) { WL.release(); WL = null; } } catch (e) {} }
+  function closePass() { window.__pvShare = null; var v = document.getElementById('passview'); if (v) { var u = v.getAttribute('data-u'); if (u) URL.revokeObjectURL(u); v.remove(); } try { if (WL) { WL.release(); WL = null; } } catch (e) {} }
   function showPass(fid, pid) {
     var f = findFlight(fid), x = f && (f.pass || []).filter(function (q) { return q.id === pid; })[0]; if (!x) return;
     idbDo('readonly', function (st) { return st.get(pid); }).then(function (blob) {
@@ -2420,7 +2498,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
     if (!el) return;
     if (el.hasAttribute('data-fab') && view === 'traveller' && tsub === 'tickets') { openTicketEdit(''); return; }
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
@@ -2435,6 +2513,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
     if (el.hasAttribute('data-pkadd')) { var qf = findFlight(el.getAttribute('data-pkadd')), qi = document.getElementById('pkNew'); if (qf && qi && qi.value.trim()) { packList(qf).items.push({ id: 'k' + (S.nextId++), t: qi.value.trim(), d: false }); save(); ACCO.dpack = true; openDetail(qf.id); } return; }
     if (el.hasAttribute('data-pkdel')) { var rf = findFlight(el.getAttribute('data-f')), rid = el.getAttribute('data-pkdel'); if (rf) { var rl = packList(rf); rl.items = rl.items.filter(function (i) { return i.id !== rid; }); save(); openDetail(rf.id); } return; }
     if (el.hasAttribute('data-pk')) { var cf = findFlight(el.getAttribute('data-f')); if (cf) { packList(cf).items.forEach(function (i) { if (i.id === el.getAttribute('data-pk')) i.d = !i.d; }); save(); openDetail(cf.id); } return; }
+    if (el.hasAttribute('data-pvshare')) { pvShare(); return; }
     if (el.hasAttribute('data-pvclose')) { closePass(); return; }
     if (el.hasAttribute('data-fshare')) { shareFlight(el.getAttribute('data-fshare')); return; }
     if (el.hasAttribute('data-bpshow')) { showPass(el.getAttribute('data-f'), el.getAttribute('data-bpshow')); return; }
