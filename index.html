@@ -1240,9 +1240,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
   function ticketCover(t) {
     var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
-    return '<button type="button" class="pcov" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + (t.holder ? ', ' + esc(t.holder) : '') + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (t.file ? '#6FD99B' : '#FFC24D') + '">' +
+    return '<button type="button" class="pcov" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (t.file ? '#6FD99B' : '#FFC24D') + '">' +
       '<span class="pc-x" title="' + (t.file ? 'File saved' : 'No file') + '"></span>' + TK_ICON + '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' +
-      '<span class="pc-p">' + esc((t.kind || 'Ticket').toUpperCase()) + ' TICKET</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + '<span class="pc-n">' + esc(t.holder || '') + '</span></button>';
+      '<span class="pc-p">' + esc((t.kind || 'Ticket').toUpperCase()) + ' TICKET</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + '</button>';
   }
   function pushTickets() {
     var n = Date.now();
@@ -1270,13 +1270,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   function ticketSheet(t) {
     return '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" data-act="back">Back</button><span class="pill">' + esc(t.kind || 'Ticket') + '</span></div></div><div class="sheet-scroll gut"><div class="sheet-in">' +
       '<div class="card dpinfo"><span class="label">' + esc(t.kind || 'Ticket') + ' ticket</span><div class="t" style="font-size:20px;font-weight:700;margin:6px 0 10px;overflow-wrap:anywhere">' + esc(t.title || 'Ticket') + '</div><dl class="kv">' +
-      (t.holder ? '<dt>Traveller</dt><dd>' + esc(t.holder) + '</dd>' : '') + (t.date ? '<dt>When</dt><dd class="mono">' + esc(tkWhen(t)) + '</dd>' : '') + (tkRem(t) ? '<dt>Reminders</dt><dd>' + esc(tkRem(t).l.slice().sort(function (a, b) { return b - a; }).map(tkLeadTxt).join(', ')) + '</dd>' : '<dt>Reminders</dt><dd>Off</dd>') + (t.ref ? '<dt>Reference</dt><dd class="mono">' + esc(t.ref) + '<button class="copy" data-copy="' + esc(t.ref) + '">Copy</button></dd>' : '') +
+      (t.holder ? '<dt>' + (t.holder.indexOf(',') > 0 ? 'Travellers' : 'Traveller') + '</dt><dd>' + esc(t.holder) + '</dd>' : '') + (t.date ? '<dt>When</dt><dd class="mono">' + esc(tkWhen(t)) + '</dd>' : '') + (tkRem(t) ? '<dt>Reminders</dt><dd>' + esc(tkRem(t).l.slice().sort(function (a, b) { return b - a; }).map(tkLeadTxt).join(', ')) + '</dd>' : '<dt>Reminders</dt><dd>Off</dd>') + (t.ref ? '<dt>Reference</dt><dd class="mono">' + esc(t.ref) + '<button class="copy" data-copy="' + esc(t.ref) + '">Copy</button></dd>' : '') +
       '<dt>File</dt><dd>' + (t.file ? esc(t.file.name) : 'None added') + '</dd></dl>' + (t.notes ? '<div class="note" style="margin-top:8px;overflow-wrap:anywhere">' + esc(t.notes) + '</div>' : '') + '</div>' +
       '<div class="btns">' + (t.file ? '<button class="btn primary" type="button" data-tkview="' + esc(t.id) + '">View ticket</button>' : '') + '<button class="btn" type="button" data-tkedit="' + esc(t.id) + '">Edit</button><button class="btn danger" type="button" data-tkdel="' + esc(t.id) + '">Delete</button></div></div></div>';
   }
   function openTicket(id) { var t = findTicket(id); if (!t) return; detail = '__tk:' + id; var sh = document.getElementById('sheet'); sh.innerHTML = ticketSheet(t); sh.hidden = false; }
   function openTicketEdit(id) {
-    var t = findTicket(id) || { id: '', kind: 'Flight', title: '', holder: '', date: '', time: '', ref: '', notes: '', file: null }, isNew = !t.id, pend = null, rem0 = t.rem ? { on: !!t.rem.on, l: t.rem.l || [] } : { on: true, l: [1440, 180] };
+    var hold0, t = findTicket(id) || { id: '', kind: 'Flight', title: '', holder: '', date: '', time: '', ref: '', notes: '', file: null }, isNew = !t.id, pend = null, rem0 = t.rem ? { on: !!t.rem.on, l: t.rem.l || [] } : { on: true, l: [1440, 180] };
+    hold0 = t.holders || (t.holder ? t.holder.split(/\s*,\s*/) : []);
     var names = S.travellers.map(function (x) { return x.name; }); S.passports.forEach(function (q) { if (names.indexOf(q.holder) < 0) names.push(q.holder); });
     var sh = document.getElementById('sheet'); detail = '__tk:' + (id || 'new');
     sh.innerHTML = '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" type="button" data-act="back">Cancel</button></div></div><div class="sheet-scroll gut"><div class="sheet-in"><form id="tkForm" novalidate><fieldset><legend>' + (isNew ? 'Add ticket' : 'Edit ticket') + '</legend>' +
@@ -1285,7 +1286,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       '<div class="f"><label for="tkkind">Type</label><select id="tkkind">' + TK_KINDS.map(function (k) { return '<option' + (t.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
       '<div class="f"><label for="tkdate">Date</label><input id="tkdate" type="date" value="' + esc(t.date || '') + '"></div>' +
       '<div class="f"><label for="tktime">Time</label><input id="tktime" type="time" value="' + esc(t.time || '') + '"></div>' +
-      '<div class="f full"><label for="tkholder">Traveller</label><select id="tkholder"><option value="">Not set</option>' + names.map(function (n) { return '<option' + (t.holder === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__other"' + (t.holder && names.indexOf(t.holder) < 0 ? ' selected' : '') + '>Someone else...</option></select><input id="tkother" placeholder="Name" value="' + esc(t.holder && names.indexOf(t.holder) < 0 ? t.holder : '') + '" autocomplete="off" style="margin-top:8px"' + (t.holder && names.indexOf(t.holder) < 0 ? '' : ' hidden') + '></div>' +
+      '<div class="f full"><label>Travellers</label>' + names.map(function (n) { return '<label class="chk" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><input type="checkbox" data-tkh="' + esc(n) + '"' + (hold0.indexOf(n) >= 0 ? ' checked' : '') + '> ' + esc(n) + '</label>'; }).join('') + '<input id="tkother" placeholder="' + (names.length ? 'Others (separate names with commas)' : 'Names (separate with commas)') + '" value="' + esc(hold0.filter(function (n) { return names.indexOf(n) < 0; }).join(', ')) + '" autocomplete="off" style="margin-top:8px"></div>' +
       '<div class="f full"><label for="tkref">Booking reference or ticket number</label><input id="tkref" class="caps" value="' + esc(t.ref || '') + '" autocomplete="off"></div>' +
       '<div class="f full"><label for="tknotes">Notes</label><input id="tknotes" value="' + esc(t.notes || '') + '" autocomplete="off"></div></fieldset>' +
       '<fieldset><legend>Reminders</legend><div class="row" style="border-top:0"><div><div class="t">Remind me about this ticket</div><div class="d">In the app and as a push alert. Needs a date. With no time set, 9:00 am is used.</div></div><input class="sw" id="tkremon" type="checkbox" role="switch" aria-label="Remind me"' + (rem0.on ? ' checked' : '') + '></div>' +
@@ -1293,7 +1294,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       '<div class="btns"><button class="btn primary" type="submit">Save ticket</button></div></form></div></div>';
     sh.hidden = false;
     var fi = sh.querySelector('#tkfile'), ti = sh.querySelector('#tktitle');
-    sh.querySelector('#tkholder').addEventListener('change', function (e) { sh.querySelector('#tkother').hidden = e.target.value !== '__other'; });
     sh.querySelector('#tkremon').addEventListener('change', function (e) { sh.querySelector('#tkleads').hidden = !e.target.checked; });
     fi.addEventListener('change', function () {
       var f = fi.files && fi.files[0]; if (!f) return; var m = sh.querySelector('#tkmsg');
@@ -1304,7 +1304,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       ev.preventDefault(); var g = function (i) { return (sh.querySelector('#' + i).value || '').trim(); };
       if (!g('tktitle') && !pend && !t.file) { sh.querySelector('#tkmsg').textContent = 'Add a file or a title.'; return; }
       S.tickets = S.tickets || []; var rec = isNew ? { id: 't' + Date.now().toString(36) } : Object.assign({}, t);
-      rec.title = g('tktitle') || (pend ? pend.name.replace(/\.[^.]+$/, '') : 'Ticket'); rec.kind = g('tkkind'); rec.date = g('tkdate'); rec.time = g('tktime'); rec.holder = g('tkholder') === '__other' ? g('tkother') : g('tkholder');
+      rec.title = g('tktitle') || (pend ? pend.name.replace(/\.[^.]+$/, '') : 'Ticket'); rec.kind = g('tkkind'); rec.date = g('tkdate'); rec.time = g('tktime'); rec.holders = [].slice.call(sh.querySelectorAll('[data-tkh]')).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-tkh'); }).concat(g('tkother').split(',').map(function (x) { return x.trim(); }).filter(Boolean)); rec.holder = rec.holders.join(', ');
       rec.rem = { on: sh.querySelector('#tkremon').checked, l: [].slice.call(sh.querySelectorAll('[data-tklead]')).filter(function (x) { return x.checked; }).map(function (x) { return +x.getAttribute('data-tklead'); }) };
       if (rec.rem.on && !rec.date) { sh.querySelector('#tkmsg').textContent = 'Add a date to get reminders, or turn them off.'; return; }
       if (rec.rem.on && !rec.rem.l.length) { sh.querySelector('#tkmsg').textContent = 'Pick at least one reminder time.'; return; } rec.ref = g('tkref'); rec.notes = g('tknotes');
