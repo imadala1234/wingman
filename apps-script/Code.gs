@@ -240,6 +240,14 @@ function bridge(b) {
       var name = String(b.name || 'file').replace(/[\\\/]/g, '_').slice(0, 120), blob = Utilities.newBlob(Utilities.base64Decode(String(b.b64 || '')), String(b.mime || 'application/octet-stream'), name);
       var fl = wmFolder().createFile(blob); return out({ ok: true, id: fl.getId(), name: fl.getName(), url: fl.getUrl() });
     }
+    if (b.action === '/g/file') {
+      var fid = String(b.id || ''); if (!/^[A-Za-z0-9_-]{10,80}$/.test(fid)) return out({ error: 'bad id' });
+      var df; try { df = DriveApp.getFileById(fid); } catch (e) { return out({ error: 'File not found in Drive.' }); }
+      var inside = false, par = df.getParents(), wf = wmFolder().getId(); while (par.hasNext()) { if (par.next().getId() === wf) inside = true; }
+      if (!inside || df.isTrashed()) return out({ error: 'File is not in your WingMan folder.' });
+      if (df.getSize() > 12 * 1024 * 1024) return out({ error: 'File is over 12 MB.' });
+      var bl = df.getBlob(); return out({ ok: true, name: df.getName(), mime: bl.getContentType(), b64: Utilities.base64Encode(bl.getBytes()) });
+    }
     if (b.action === '/g/backup') {
       var nm = String(b.name || '').replace(/[^A-Za-z0-9._-]/g, ''); if (!/^wingman-backup-[0-9-]+\.json$/.test(nm)) return out({ error: 'bad name' });
       var fo = wmFolder(), it = fo.getFilesByName(nm);

@@ -1314,18 +1314,33 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       idbDo('readwrite', function (st) { return st.put(pend, key); }).then(function () {
         if (rec.file && rec.file.key) idbDo('readwrite', function (st) { return st.delete(rec.file.key); }).catch(function () {});
         rec.file = { key: key, name: pend.name || 'Ticket', type: pend.type || '' }; done();
-        if (gOk()) gUpload(pend).then(function (r) { rec.file.drive = r && r.webViewLink || ''; save(); }, function () {});
+        if (gOk()) gUpload(pend).then(function (r) { rec.file.drive = r && r.webViewLink || ''; rec.file.driveId = r && r.id || driveIdOf(rec.file.drive); save(); }, function () {});
       }, function () { sh.querySelector('#tkmsg').textContent = 'Could not save the file on this phone.'; });
     });
   }
+  function showBlob(title, blob, type) {
+    var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(type || blob.type), v = document.createElement('div');
+    v.id = 'passview'; v.setAttribute('data-u', u);
+    v.innerHTML = '<div class="pv-bar"><span>' + esc(title) + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Ticket" src="' + u + '"></iframe>' : '<img alt="Ticket" src="' + u + '">');
+    document.body.appendChild(v);
+  }
+  function driveIdOf(url) { var m = /\/d\/([A-Za-z0-9_-]{10,})/.exec(url || '') || /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url || ''); return m ? m[1] : ''; }
   function showTicket(id) {
     var t = findTicket(id); if (!t || !t.file) return;
     idbDo('readonly', function (st) { return st.get(t.file.key); }).then(function (blob) {
-      if (!blob) { toast('File not on this phone', t.file.drive ? 'Open it from your Drive folder, or add it again here.' : 'It was added on another device. Add it again here.'); return; }
-      var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(t.file.type || blob.type), v = document.createElement('div');
-      v.id = 'passview'; v.setAttribute('data-u', u);
-      v.innerHTML = '<div class="pv-bar"><span>' + esc(t.title) + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Ticket" src="' + u + '"></iframe>' : '<img alt="Ticket" src="' + u + '">');
-      document.body.appendChild(v);
+      if (blob) { showBlob(t.title, blob, t.file.type); return; }
+      var did = t.file.driveId || driveIdOf(t.file.drive);
+      if (did && bridgeOn()) {
+        toast('Getting your ticket', 'Downloading it from your Drive folder.');
+        bPost('/g/file', { id: did }).then(function (j) {
+          var bin = atob(j.b64 || ''), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          var bl = new Blob([arr], { type: j.mime || t.file.type || 'application/octet-stream' });
+          idbDo('readwrite', function (st) { return st.put(bl, t.file.key); }).catch(function () {});
+          t.file.type = t.file.type || j.mime || ''; showBlob(t.title, bl, j.mime || t.file.type);
+        }, function (e) { toast('Could not get the ticket', (e && e.message) || 'Check your connection and try again.'); });
+      } else if (t.file.drive) {
+        toast('File not on this phone', 'Opening it from your Drive folder.'); window.open(t.file.drive, '_blank');
+      } else toast('File not on this phone', 'It was added on another device or browser. Tap Edit and add it again here.');
     }, function () { toast('Could not open the file'); });
   }
   function passportsBody() {
