@@ -594,20 +594,20 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .bp-perf::before, .bp-perf::after { background: transparent; border-color: var(--g-edge); }
 /* ===== Glass theme: translucent surfaces over a soft colour field ===== */
 :root {
-  --g-fill: rgba(255,255,255,.16); --g-fill2: rgba(255,255,255,.09); --g-strong: rgba(255,255,255,.3);
+  --g-fill: rgba(255,255,255,.07); --g-fill2: rgba(255,255,255,.04); --g-strong: rgba(255,255,255,.14);
   --g-edge: rgba(255,255,255,.75); --g-edge2: rgba(255,255,255,.25); --g-shadow: 0 8px 28px rgba(40,70,120,.14);
-  --g-blur: blur(5px) saturate(150%);
+  --g-blur: blur(2px) saturate(140%);
   --g-field: radial-gradient(60% 45% at 8% 6%, rgba(255,176,120,.55), transparent 70%), radial-gradient(55% 45% at 95% 12%, rgba(110,170,255,.6), transparent 70%), radial-gradient(60% 50% at 85% 92%, rgba(190,140,255,.5), transparent 70%), radial-gradient(55% 45% at 5% 88%, rgba(80,215,200,.5), transparent 70%), linear-gradient(165deg, #E9F1FF, #F4EEFF 55%, #FFF3E6);
   --surface: var(--g-fill); --surface2: var(--g-fill2); --line: rgba(20,40,80,.12);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --g-fill: rgba(255,255,255,.05); --g-fill2: rgba(255,255,255,.03); --g-strong: rgba(255,255,255,.1);
+  --g-fill: rgba(255,255,255,.03); --g-fill2: rgba(255,255,255,.02); --g-strong: rgba(255,255,255,.06);
   --g-edge: rgba(255,255,255,.28); --g-edge2: rgba(255,255,255,.08); --g-shadow: 0 10px 30px rgba(0,0,0,.35);
   --g-field: radial-gradient(60% 45% at 8% 6%, rgba(255,140,90,.28), transparent 70%), radial-gradient(55% 45% at 95% 12%, rgba(60,120,255,.42), transparent 70%), radial-gradient(60% 50% at 85% 92%, rgba(150,90,255,.38), transparent 70%), radial-gradient(55% 45% at 5% 88%, rgba(30,190,180,.3), transparent 70%), linear-gradient(165deg, #070F20, #0B1530 55%, #120F2B);
   --surface: var(--g-fill); --surface2: var(--g-fill2); --line: rgba(255,255,255,.12);
 } }
 :root[data-theme="dark"] {
-  --g-fill: rgba(255,255,255,.05); --g-fill2: rgba(255,255,255,.03); --g-strong: rgba(255,255,255,.1);
+  --g-fill: rgba(255,255,255,.03); --g-fill2: rgba(255,255,255,.02); --g-strong: rgba(255,255,255,.06);
   --g-edge: rgba(255,255,255,.28); --g-edge2: rgba(255,255,255,.08); --g-shadow: 0 10px 30px rgba(0,0,0,.35);
   --g-field: radial-gradient(60% 45% at 8% 6%, rgba(255,140,90,.28), transparent 70%), radial-gradient(55% 45% at 95% 12%, rgba(60,120,255,.42), transparent 70%), radial-gradient(60% 50% at 85% 92%, rgba(150,90,255,.38), transparent 70%), radial-gradient(55% 45% at 5% 88%, rgba(30,190,180,.3), transparent 70%), linear-gradient(165deg, #070F20, #0B1530 55%, #120F2B);
   --surface: var(--g-fill); --surface2: var(--g-fill2); --line: rgba(255,255,255,.12);
@@ -631,7 +631,7 @@ body { background: var(--g-field) fixed, var(--bg); }
 .btn.danger { color: var(--bad); }
 .seg { background: var(--g-fill2); border: 1px solid var(--g-edge); box-shadow: inset 0 1px 3px rgba(40,70,120,.10); }
 .seg-b[aria-checked="true"], .seg-b[aria-selected="true"] { background: linear-gradient(145deg, var(--g-strong), var(--g-fill)); box-shadow: 0 2px 8px rgba(40,70,120,.14), inset 0 1px 0 var(--g-edge), inset 0 -2px 0 var(--accent); }
-.f input, .f select, .f textarea, fieldset.tkf .f input:not([type=checkbox]):not([type=file]) { background: var(--g-fill2); border: 1px solid var(--g-edge); box-shadow: inset 0 1px 3px rgba(40,70,120,.10); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.f input, .f select, .f textarea, fieldset.tkf .f input:not([type=checkbox]):not([type=file]) { background: var(--g-fill2); border: 1px solid var(--g-edge); box-shadow: inset 0 1px 3px rgba(40,70,120,.10); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .chipx { background: var(--g-fill); border-color: var(--g-edge); }
 .hero { background: linear-gradient(150deg, rgba(20,45,95,.5), rgba(12,26,60,.34)); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 22px; box-shadow: 0 14px 36px rgba(20,40,90,.3), inset 0 1px 0 rgba(255,255,255,.4); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
 .hero .label, .hero-meta, .hero-meta b, .hero-route .code { color: #fff; }
@@ -643,7 +643,13 @@ body { background: var(--g-field) fixed, var(--bg); }
 .leg:hover, .row:hover { background: var(--g-fill2); }
 :root:not([data-theme="light"]) .hero, :root[data-theme="dark"] .hero { background: linear-gradient(150deg, rgba(40,80,160,.34), rgba(15,30,70,.3)); color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .hero { background: linear-gradient(150deg, rgba(20,45,95,.5), rgba(12,26,60,.34)); } }
-/* faint world map with rail routes */
+/* remaining solid surfaces -> clear glass */
+.sw-c, .srow select, .chipx, .preset { background: var(--g-fill2); border-color: var(--g-edge); }
+.perf::before, .perf::after { background: transparent; border-color: var(--g-edge); }
+.card, .leg, .row, .bp { box-shadow: inset 0 1px 0 var(--g-edge), inset 0 -1px 0 var(--g-edge2); }
+.card { box-shadow: 0 6px 22px rgba(40,70,120,.08), inset 0 1px 0 var(--g-edge), inset 0 -1px 0 var(--g-edge2); }
+.bp { box-shadow: 0 6px 22px rgba(40,70,120,.08), inset 0 1px 0 var(--g-edge); }
+/* faint world map with flight routes */
 body::before, .sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ink); opacity: .26;
   -webkit-mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; }
 @media (min-width: 700px) { body::before, .sheet::before { -webkit-mask-size: 160vw auto; mask-size: 160vw auto; } }
