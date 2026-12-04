@@ -649,6 +649,16 @@ body { background: var(--g-field) fixed, var(--bg); }
 .card, .leg, .row, .bp { box-shadow: inset 0 1px 0 var(--g-edge), inset 0 -1px 0 var(--g-edge2); }
 .card { box-shadow: 0 6px 22px rgba(40,70,120,.08), inset 0 1px 0 var(--g-edge), inset 0 -1px 0 var(--g-edge2); }
 .bp { box-shadow: 0 6px 22px rgba(40,70,120,.08), inset 0 1px 0 var(--g-edge); }
+.muted { color: var(--muted); }
+/* destination card */
+.dest { margin: 12px 0; }
+.dest .kv { margin-top: 8px; } .dest .kv dd, .acc-b .kv dd { margin: 0; text-align: right; }
+.conv { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.convr { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: var(--f-mono); }
+.convr input { width: 96px; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--g-edge); background: var(--g-fill2); color: var(--ink); font: inherit; }
+.convr b { font-size: 16px; }
+.sgrp { margin: 18px 4px 8px; font-family: var(--f-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.sgrp:first-child { margin-top: 6px; }
 /* faint world map with flight routes */
 body::before, .sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ink); opacity: .16;
   -webkit-mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; }
@@ -1150,6 +1160,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     } else {
       h += '<section class="card">' + emptyCard('runway', 'No upcoming flights', 'Tap the + button to add one. Your next flight shows here with a countdown.') + '</section>';
     }
+    if (n && effDep(n) - Date.now() < 5 * DAY) h += destCard(n, true);
     var rm = reminders().slice(0, 3);
     h += '<section class="section"><div class="sechead"><h2>Coming up</h2></div><div class="card tight">' +
       (rm.length ? reminderRows(rm) : '<div class="note">No reminders scheduled. Add a flight or turn reminders on in Settings.</div>') + '</div></section>';
@@ -1559,7 +1570,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     fetch('https://api.open-meteo.com/v1/forecast?latitude=' + a.la + '&longitude=' + a.lo + '&hourly=temperature_2m,relative_humidity_2m,weather_code,visibility,wind_speed_10m&wind_speed_unit=kmh&timeformat=unixtime&timezone=GMT&past_days=1&forecast_days=16')
       .then(function (x) { if (!x.ok) throw 0; return x.json(); })
       .then(function (j) { var h = j.hourly; if (h && h.time && h.time.length) WXL[code] = { at: Date.now(), h: h }; }, function () { WXL[code] = { at: Date.now(), h: null }; })
-      .then(function () { WXP[code] = 0; if (view === 'live') render(); });
+      .then(function () { WXP[code] = 0; if (view === 'live' || view === 'home') render(); else if (detail && findFlight(detail) && findFlight(detail).to === code) openDetail(detail); });
   }
   function wxLive(code, ts) {
     var d = WXL[code]; if (!d || !d.h) return null;
@@ -2080,6 +2091,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     var o = ACCO[key] === undefined ? !!dflt : !!ACCO[key];
     return '<div class="acc' + (o ? ' open' : '') + '"><button type="button" class="acc-h" data-acc="' + key + '" aria-expanded="' + o + '"><span class="at">' + title + '</span><span class="as">' + sum + '</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="acc-b"' + (o ? '' : ' hidden') + '>' + body + '</div></div>';
   }
+  document.addEventListener('input', function (e) { var i = e.target; if (i && i.id === 'fxin') { var o = document.getElementById('fxout'); if (o) o.textContent = i.getAttribute('data-fxsym') + fxNum((parseFloat(i.value) || 0) * parseFloat(i.getAttribute('data-fxrate'))); } });
   document.addEventListener('click', function (e) {
     var h = e.target.closest('[data-acc]'); if (!h) return; var k = h.getAttribute('data-acc'), box = h.parentNode, o = !box.classList.contains('open');
     box.classList.toggle('open', o); h.setAttribute('aria-expanded', o); box.querySelector('.acc-b').hidden = !o; ACCO[k] = o; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {}
@@ -2090,17 +2102,20 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function settingsView() {
     var st = S.settings;
     var onN = ['delay', 'gate', 'checkin', 'leave', 'boarding'].filter(function (k) { return st[k]; }).length;
-    return head('Settings') + '<section class="section">' +
+    return head('Settings') + '<section class="section"><div class="sgrp">Look and feel</div>' +
       accSec('appr', 'Appearance', PRE[appr.preset][0] + ' \u00b7 ' + ({ auto: 'Auto', light: 'Light', dark: 'Dark' })[appr.theme] + ' \u00b7 ' + ACC[appr.accent].n, appearanceCard()) +
+      '<div class="sgrp">Notifications</div>' +
       accSec('alerts', 'Alerts', onN + ' of 5 on',
       setRow('delay', 'Delays and cancellations', 'As soon as the airline changes the time.') +
       setRow('gate', 'Gate and terminal changes', 'Includes first gate assignment.') +
       setRow('checkin', 'Check-in reminder', st.checkinHrs + ' hours before departure.') +
       setRow('leave', 'Time to leave for the airport', 'Allows ' + st.leaveMins + ' min domestic, plus 90 min international.') +
       setRow('boarding', 'Boarding reminder', '40 minutes before departure.')) +
+      accSec('push', 'Push alerts', pushEnabled() ? 'On' : 'Off', pushCard()) +
+      '<div class="sgrp">Travel and family</div>' +
       accSec('lounge', 'Priority Pass', ppS().on ? (ppS().tier || 'Standard') : 'Off', loungeSettings()) +
       accSec('family', 'Family view', shareTok() ? 'Sharing' : 'Off', familySettings()) +
-      accSec('push', 'Push alerts', pushEnabled() ? 'On' : 'Off', pushCard()) +
+      '<div class="sgrp">Accounts and data</div>' +
       accSec('google', 'Google and backup', G.linked ? (G.email || 'Linked') : 'Not signed in',       gCard() +
       '<div class="row"><div><div class="t">Backup</div><div class="d">Save all flights, passports and settings to a file, or restore from one. The live data key is never included.</div></div></div><div class="d" style="margin:0 0 8px">' + (G.linked ? (lastBackup() ? 'Last automatic backup to Drive: ' + dfy(lastBackup(), MY_TZ) + ' ' + tf(lastBackup(), MY_TZ) + '. Keeps the latest ' + BKEEP + ' days in your WingMan folder.' : 'Signed-in phones back up to your WingMan Drive folder once a day.') : 'Sign in with Google to back up to Drive every day.') + '</div><div class="btns" style="margin-bottom:6px">' + (G.linked ? '<button class="btn sm" data-act="bknow">Back up now</button>' : '') + '<button class="btn sm" data-act="export">Export backup</button><button class="btn sm" data-act="import">Restore from file</button><input id="impFile" type="file" accept="application/json,.json" hidden></div>' +
       '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>') +
@@ -2435,6 +2450,38 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     return accSec('dapt', 'Airport', f.from + (f.terminal ? ' · T' + tlabel(f.terminal).replace(/^T/, '') : ''), rows);
   }
 
+
+  /* ---------- destination card: local time, time difference, weather, currency ---------- */
+  var CUR = { AU: ['AUD', 'A$'], SG: ['SGD', 'S$'], IN: ['INR', '₹'], AE: ['AED', 'AED '], QA: ['QAR', 'QAR '], MY: ['MYR', 'RM'], TH: ['THB', '฿'], HK: ['HKD', 'HK$'], GB: ['GBP', '£'], US: ['USD', 'US$'], NZ: ['NZD', 'NZ$'],
+    JP: ['JPY', '¥'], ID: ['IDR', 'Rp'], FR: ['EUR', '€'], DE: ['EUR', '€'], IT: ['EUR', '€'], ES: ['EUR', '€'], NL: ['EUR', '€'], CN: ['CNY', 'CN¥'], KR: ['KRW', '₩'], LK: ['LKR', 'Rs'], NP: ['NPR', 'Rs'],
+    VN: ['VND', '₫'], PH: ['PHP', '₱'], CA: ['CAD', 'C$'], CH: ['CHF', 'CHF '], TR: ['TRY', 'TRY '], ZA: ['ZAR', 'R'], SA: ['SAR', 'SAR '], FJ: ['FJD', 'FJ$'], MV: ['USD', 'US$'] };
+  var FX = (function () { try { return JSON.parse(localStorage.getItem('wingman-fx') || 'null') || {}; } catch (e) { return {}; } })(), FXP = 0;
+  function fxFetch() {
+    if (FXP || (FX.at && Date.now() - FX.at < 12 * 3600000)) return; FXP = 1;
+    fetch('https://open.er-api.com/v6/latest/AUD').then(function (x) { if (!x.ok) throw 0; return x.json(); })
+      .then(function (j) { if (j && j.rates) { FX = { at: Date.now(), r: j.rates }; try { localStorage.setItem('wingman-fx', JSON.stringify(FX)); } catch (e) {} } }, function () { if (!FX.at) FX = { at: Date.now() - 11 * 3600000, r: null }; })
+      .then(function () { FXP = 0; if (view === 'home') render(); else if (detail && findFlight(detail)) openDetail(detail); });
+  }
+  function tzOff(tz, ts) {
+    var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(ts).forEach(function (x) { p[x.type] = +x.value; });
+    return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ts / 1000) * 1000) / 60000;
+  }
+  function fxNum(v) { return v >= 100 ? Math.round(v).toLocaleString('en-AU') : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+  function destCard(f, compact) {
+    if (!f || !f.to || !AP[f.to]) return ''; var b = AP[f.to], ar = effArr(f), now = Date.now(), cur = CUR[b.c], rate = null; fxFetch();
+    var diff = tzOff(b.tz, now) - tzOff(MY_TZ, now), dtxt = diff === 0 ? 'Same time as Sydney' : Math.floor(Math.abs(diff) / 60) + 'h' + (Math.abs(diff) % 60 ? ' ' + Math.abs(diff) % 60 + 'm' : '') + (diff > 0 ? ' ahead of' : ' behind') + ' Sydney';
+    var w = wx(f.to, Math.max(ar, now)), wtxt = w ? w.t + '°C · ' + w.c : 'Forecast not available yet';
+    var kv = '<dl class="kv"><dt>Local time now</dt><dd class="mono">' + tf(now, b.tz) + ' &middot; ' + df(now, b.tz) + '</dd><dt>Time difference</dt><dd>' + dtxt + '</dd><dt>' + (ar > now ? 'Weather on arrival' : 'Weather now') + '</dt><dd>' + esc(wtxt) + '</dd>';
+    if (cur && cur[0] !== 'AUD') {
+      rate = FX.r && FX.r[cur[0]];
+      kv += '<dt>Currency</dt><dd class="mono">' + (rate ? 'A$1 = ' + esc(cur[1]) + fxNum(rate) + ' <span class="muted">' + cur[0] + '</span>' : cur[0] + ' &middot; rate not available') + '</dd>';
+    }
+    kv += '</dl>';
+    if (rate && !compact) kv += '<div class="conv"><label class="label" for="fxin">Convert</label><div class="convr"><span>A$</span><input id="fxin" type="number" inputmode="decimal" value="100" min="0" data-fxrate="' + rate + '" data-fxsym="' + esc(cur[1]) + '" aria-label="Amount in Australian dollars"><span>=</span><b id="fxout">' + esc(cur[1]) + fxNum(100 * rate) + '</b></div></div>';
+    if (compact) return '<section class="card dest"><span class="label">Destination &middot; ' + esc(b.n) + '</span>' + kv + '</section>';
+    return accSec('ddest', 'Destination', b.n + ' · ' + tf(now, b.tz), kv);
+  }
+
   /* ---------- flight detail ---------- */
   function detailHtml(f) {
     var a = AP[f.from], b = AP[f.to], s = status(f), d = effDep(f), ar = effArr(f), intl = isIntl(f), st = S.settings;
@@ -2462,6 +2509,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       ciCard(f) +
       connCard(f) +
       leaveCard(f) +
+      destCard(f) +
       airportCard(f) +
       loungeCard(f) +
       packCard(f) +
