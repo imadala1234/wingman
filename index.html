@@ -94,7 +94,7 @@ h2 { font-family: var(--f-display); font-weight: 600; font-size: 20px; letter-sp
 .bell .badge { top: -4px; right: -4px; left: auto; border: 2px solid var(--bg); box-sizing: content-box; }
 
 /* Next flight, compact */
-.hero { background: var(--ink); color: var(--bg); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.hero { background: var(--ink); color: var(--bg); border-radius: 14px; padding: 20px 16px; min-height: 190px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
 .hero .label { color: color-mix(in srgb, var(--bg) 60%, transparent); }
 .hero .r1, .hero .r2, .hero .r3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .hero .r3 { flex-wrap: wrap; }
@@ -1075,7 +1075,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
       h += '<section class="card">' + emptyCard('runway', 'No upcoming flights', 'Tap the + button to add one. Your next flight shows here with a countdown.') + '</section>';
     }
     var rm = reminders().slice(0, 3);
-    h += '<section class="section"><div class="sechead"><h2>Coming up</h2><button class="linkbtn" data-go="settings">Edit rules</button></div><div class="card tight">' +
+    h += '<section class="section"><div class="sechead"><h2>Coming up</h2></div><div class="card tight">' +
       (rm.length ? reminderRows(rm) : '<div class="note">No reminders scheduled. Add a flight or turn reminders on in Settings.</div>') + '</div></section>';
     var pp = S.passports.filter(needsAttention).sort(function (a, b) { return pdays(a) - pdays(b); });
     if (pp.length) {
