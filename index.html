@@ -481,6 +481,7 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 .f input.sw { width: 46px; height: 28px; min-height: 0; padding: 0; }
 .chipx:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--bg)); font-weight: 600; }
 .pcov.tk { padding: 18px 8% 18px; }
+.pcov.tk .pc-k.pc-img { width: 92px; height: 60px; object-fit: contain; margin: -4px 0; filter: brightness(1.12) drop-shadow(0 2px 3px rgba(0,0,0,.35)); -webkit-user-drag: none; }
 .pcov.tk .pc-k.tile { width: 58px; height: 58px; margin: -7px 0; filter: drop-shadow(0 4px 8px rgba(0,0,0,.28)); }
 .pcov.tk .pc-k { position: static; margin-top: 0; width: 82px; height: 44px; stroke-width: 1.4; flex: none; }
 .pcov.tk .pc-c { margin-top: 34px; }
@@ -1361,7 +1362,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     Hotel: ['2 5 20 15', '<path d="M3 19V6M3 15h18v4M21 15v-2.5A3.5 3.5 0 0 0 17.5 9H11v6"/><circle cx="7" cy="11" r="1.6"/>'],
     Other: ['3 5 18 14', '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.5"/>']
   };
-  function tkSym(k) { var y = TK_SYM[k] || TK_SYM.Other; return '<svg class="pc-k' + (y[2] ? ' tile' : '') + '" viewBox="' + y[0] + '" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><title>' + esc(k || 'Ticket') + '</title>' + y[1] + '</svg>'; }
+  var TK_IMG = { Bus: 'tk/bus.png', Train: 'tk/train.png', Flight: 'tk/flight.png', Ferry: 'tk/ferry.png' };
+  function tkSym(k) { if (TK_IMG[k]) return '<img class="pc-k pc-img" src="' + TK_IMG[k] + '" alt="' + esc(k) + '" draggable="false">'; var y = TK_SYM[k] || TK_SYM.Other; return '<svg class="pc-k' + (y[2] ? ' tile' : '') + '" viewBox="' + y[0] + '" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><title>' + esc(k || 'Ticket') + '</title>' + y[1] + '</svg>'; }
   function tkTicketSym() { return '<svg class="pc-t" viewBox="3 5 18 14" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TK_SYM.Other[1] + '</svg>'; }
   function tkDate(t) { if (!t.date) return ''; var d = Date.parse(t.date + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d); }
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
