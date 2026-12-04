@@ -643,6 +643,12 @@ body { background: var(--g-field) fixed, var(--bg); }
 .leg:hover, .row:hover { background: var(--g-fill2); }
 :root:not([data-theme="light"]) .hero, :root[data-theme="dark"] .hero { background: linear-gradient(150deg, rgba(40,80,160,.5), rgba(15,30,70,.5)); color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .hero { background: linear-gradient(150deg, rgba(20,45,95,.78), rgba(12,26,60,.6)); } }
+/* faint world map with rail routes */
+body::before, .sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ink); opacity: .2;
+  -webkit-mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; mask: url(worldmap.svg) 82% 42% / 300vw auto no-repeat; }
+@media (min-width: 700px) { body::before, .sheet::before { -webkit-mask-size: 160vw auto; mask-size: 160vw auto; } }
+:root[data-theme="dark"] body::before, :root[data-theme="dark"] .sheet::before { opacity: .2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body::before, :root:not([data-theme="light"]) .sheet::before { opacity: .2; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --g-fill: rgba(255,255,255,.8); } }
 </style>
 
