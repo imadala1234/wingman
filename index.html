@@ -745,6 +745,15 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   if (!S || !S.flights || !S.passports || S.sample) S = seed();
   if (!S.tracked) S.tracked = [];
   if (!S.travellers) { S.travellers = []; S.passports.forEach(function (p) { if (!S.travellers.some(function (t) { return t.name === p.holder; })) S.travellers.push({ id: 't' + S.travellers.length, name: p.holder, rel: '' }); }); }
+  /* worldwide airport list (about 5,000 airports), loaded the first time an unknown code is typed */
+  var AIRDB = null, AIRP = null;
+  function loadAirports() { if (AIRDB) return Promise.resolve(AIRDB); return AIRP || (AIRP = fetch('airports.json').then(function (x) { if (!x.ok) throw 0; return x.json(); }).then(function (j) { AIRDB = j; return j; }, function () { AIRDB = {}; AIRP = null; return AIRDB; })); }
+  function useAirport(c) { c = String(c || '').toUpperCase(); if (AP[c]) return true; var a = AIRDB && AIRDB[c]; if (!a) return false; AP[c] = { n: a[0], tz: a[1], c: a[2], la: a[3], lo: a[4] }; S.airports = S.airports || {}; S.airports[c] = AP[c]; return true; }
+  function apHint(code, text) {
+    var q = String(text || code).replace(/[^A-Za-z ]/g, '').trim().toLowerCase(), hits = [];
+    if (AIRDB && q.length >= 3) Object.keys(AIRDB).forEach(function (k) { if (hits.length < 4 && (AIRDB[k][0].toLowerCase().indexOf(q) === 0 || (q.length > 3 && AIRDB[k][0].toLowerCase().indexOf(q) >= 0))) hits.push(k + ' (' + AIRDB[k][0] + ')'); });
+    return code + ' is not an airport code I know.' + (hits.length ? ' Did you mean ' + hits.join(', ') + '?' : ' Check the three-letter code, for example DPS for Bali.');
+  }
   function regSaved() { Object.keys((S && S.airports) || {}).forEach(function (c) { if (!AP[c]) AP[c] = S.airports[c]; }); }
   regSaved();
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -2250,7 +2259,11 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     sh.querySelector('#feForm').addEventListener('submit', function (ev) {
       ev.preventDefault(); var fm = ev.target, v = function (n) { return (fm.elements[n].value || '').trim(); }, err = sh.querySelector('#feErr');
       var from = v('from').toUpperCase(), to = v('to').toUpperCase(), no = v('no').toUpperCase().replace(/\s+/g, '');
-      if (!no || !AP[from] || !AP[to]) { err.textContent = !no ? 'Add the flight number.' : 'Pick ' + (!AP[from] ? from : to) + ' from the airport list.'; return; }
+      if (no && (!AP[from] || !AP[to])) {
+        if (!AIRDB) { err.textContent = 'Checking airports...'; loadAirports().then(function () { if (fm.isConnected) fm.requestSubmit(); }); return; }
+        useAirport(from); useAirport(to);
+      }
+      if (!no || !AP[from] || !AP[to]) { err.textContent = !no ? 'Add the flight number.' : apHint(!AP[from] ? from : to, !AP[from] ? from : to); return; }
       if (!v('dd') || !v('dt') || !v('ad') || !v('at')) { err.textContent = 'Add the departure and arrival date and time.'; return; }
       var dep = L(v('dd') + ' ' + v('dt'), AP[from].tz), arr = L(v('ad') + ' ' + v('at'), AP[to].tz);
       if (arr <= dep) { err.textContent = 'Arrival must be after departure.'; return; }
@@ -2879,13 +2892,19 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var v = function (n) { return (form.elements[n].value || '').trim(); }, err = document.getElementById('formErr');
-      function code(x) { var m = /[A-Za-z]{3}/.exec(x); return m ? m[0].toUpperCase() : ''; }
+      function isCode(x) { return /^\s*[A-Za-z]{3}(?![A-Za-z])/.test(x); }
+      function byName(x) { var q = x.trim().toLowerCase(), k, hit = ''; if (!AIRDB || q.length < 3) return ''; for (k in AIRDB) { if (String(AIRDB[k][0]).toLowerCase() === q) return k; } for (k in AIRDB) { if (String(AIRDB[k][0]).toLowerCase().indexOf(q) === 0) { hit = k; break; } } return hit; }
+      function code(x) { if (!isCode(x)) { var n = byName(x); if (n) return n; } var m = /[A-Za-z]{3}/.exec(x); return m ? m[0].toUpperCase() : ''; }
+      if ((!isCode(v('from')) && v('from') || !isCode(v('to')) && v('to')) && !AIRDB) { err.textContent = 'Checking airports...'; loadAirports().then(function () { if (form.isConnected) form.requestSubmit(); }); return; }
       var from = code(v('from')), to = code(v('to')), no = v('no').toUpperCase().replace(/\s+/g, '');
       var missing = [];
       if (!no) missing.push('flight number'); if (!from) missing.push('departure airport'); if (!to) missing.push('arrival airport');
       if (!v('depd') || !v('dept')) missing.push('departure date and time'); if (!v('arrd') || !v('arrt')) missing.push('arrival date and time');
       if (missing.length) { err.textContent = 'Add the ' + missing.join(', ') + '.'; return; }
-      if (!AP[from] || !AP[to]) { err.textContent = 'Pick ' + (!AP[from] ? from : to) + ' from the airport list. The real build searches every airport.'; return; }
+      if (!AP[from] || !AP[to]) {
+        if (!AIRDB) { err.textContent = 'Checking airports...'; loadAirports().then(function () { if (form.isConnected) form.requestSubmit(); }); return; }
+        if (!useAirport(from) || !useAirport(to)) { var bad = !AP[from] ? from : to; err.textContent = apHint(bad, !AP[from] ? v('from') : v('to')); return; }
+      }
       var dep = L(v('depd') + ' ' + v('dept'), AP[from].tz), arr = L(v('arrd') + ' ' + v('arrt'), AP[to].tz);
       if (arr <= dep) { err.textContent = 'Arrival must be after departure. Check the dates and times.'; return; }
       var trip = sel.value === '__new' ? (v('newTrip') || (AP[to].n + ' trip')) : sel.value;
