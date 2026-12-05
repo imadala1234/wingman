@@ -491,6 +491,7 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 .pcov.tk .pc-k { position: static; margin-top: 0; width: 82px; height: 44px; stroke-width: 1.4; flex: none; }
 .pcov.tk .pc-c { margin-top: 34px; }
 .pcov.tk .pc-d { margin-top: 8px; }
+.pcov.tk .pc-t.done { color: #9298A8 !important; stroke: #9298A8 !important; opacity: .95; }
 .pcov.tk .pc-t { margin-top: auto; width: 30px; height: 20px; stroke-width: 1.6; opacity: .85; flex: none; }
 .pcov .pc-d { margin-top: 6px; font-size: 11px; letter-spacing: .08em; opacity: .9; }
 .pcov .pc-chip { margin-top: 8px; width: 22px; height: 14px; border: 1.2px solid currentColor; border-radius: 2px; display: grid; place-items: center; opacity: .9; }
@@ -1378,14 +1379,14 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   };
   var TK_IMG = { Bus: 'tk/bus.png', Train: 'tk/train.png', Flight: 'tk/flight.png', Ferry: 'tk/ferry.png' };
   function tkSym(k) { if (TK_IMG[k]) return '<img class="pc-k pc-img" src="' + TK_IMG[k] + '" alt="' + esc(k) + '" draggable="false">'; var y = TK_SYM[k] || TK_SYM.Other; return '<svg class="pc-k' + (y[2] ? ' tile' : '') + '" viewBox="' + y[0] + '" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><title>' + esc(k || 'Ticket') + '</title>' + y[1] + '</svg>'; }
-  function tkTicketSym() { return '<svg class="pc-t" viewBox="3 5 18 14" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TK_SYM.Other[1] + '</svg>'; }
+  function tkTicketSym(past) { return '<svg class="pc-t' + (past ? ' done' : '') + '" viewBox="3 5 18 14" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TK_SYM.Other[1] + '</svg>'; }
   function tkDate(t) { if (!t.date) return ''; var d = Date.parse(t.date + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(d); }
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
   function ticketCover(t) {
     var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
     return '<button type="button" class="pcov tk" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (tkPast(t) ? '#8E93A3' : t.file ? '#6FD99B' : '#FFC24D') + '">' +
       '<span class="pc-x" title="' + (tkPast(t) ? 'Past ticket' : t.file ? 'File saved' : 'No file') + '"></span>' + tkSym(t.kind) +
-      '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + tkTicketSym() + '</button>';
+      '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + '</span>' : '') + tkTicketSym(tkPast(t)) + '</button>';
   }
   function pushTickets() {
     var n = Date.now();
