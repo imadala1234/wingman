@@ -491,7 +491,9 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 .pcov.tk .pc-k { position: static; margin-top: 0; width: 82px; height: 44px; stroke-width: 1.4; flex: none; }
 .pcov.tk .pc-c { margin-top: 34px; }
 .pcov.tk .pc-d { margin-top: 8px; }
-.pcov.tk .pc-t.done { color: #9298A8 !important; stroke: #9298A8 !important; opacity: .95; }
+.pcov.tk.done .pc-c, .pcov.tk.done .pc-d, .pcov.tk.done .pc-t { color: #9298A8 !important; stroke: #9298A8 !important; text-shadow: none; opacity: .95; }
+.pcov.tk.done .pc-k.pc-img { filter: grayscale(1) brightness(.95) drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+.pcov.tk.done .pc-k:not(.pc-img) { color: #9298A8 !important; stroke: #9298A8 !important; }
 .pcov.tk .pc-t { margin-top: auto; width: 30px; height: 20px; stroke-width: 1.6; opacity: .85; flex: none; }
 .pcov .pc-d { margin-top: 6px; font-size: 11px; letter-spacing: .08em; opacity: .9; }
 .pcov .pc-chip { margin-top: 8px; width: 22px; height: 14px; border: 1.2px solid currentColor; border-radius: 2px; display: grid; place-items: center; opacity: .9; }
@@ -1384,7 +1386,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
   function ticketCover(t) {
     var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
-    return '<button type="button" class="pcov tk" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (tkPast(t) ? '#8E93A3' : t.file ? '#6FD99B' : '#FFC24D') + '">' +
+    return '<button type="button" class="pcov tk' + (tkPast(t) ? ' done' : '') + '" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (tkPast(t) ? '#8E93A3' : t.file ? '#6FD99B' : '#FFC24D') + '">' +
       '<span class="pc-x" title="' + (tkPast(t) ? 'Past ticket' : t.file ? 'File saved' : 'No file') + '"></span>' + tkSym(t.kind) +
       '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + '</span>' : '') + tkTicketSym(tkPast(t)) + '</button>';
   }
