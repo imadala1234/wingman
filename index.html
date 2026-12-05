@@ -1383,8 +1383,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function tkPast(t) { var d = tkTs(t); return !!d && d < Date.now() - (t.time ? 3600000 : 86400000 * 0.6); }
   function ticketCover(t) {
     var title = String(t.title || 'Ticket').slice(0, 40), lw = title.split(' ').reduce(function (m, w) { return Math.max(m, w.length); }, 1);
-    return '<button type="button" class="pcov tk" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (t.file ? '#6FD99B' : '#FFC24D') + '">' +
-      '<span class="pc-x" title="' + (t.file ? 'File saved' : 'No file') + '"></span>' + tkSym(t.kind) +
+    return '<button type="button" class="pcov tk" data-tkopen="' + esc(t.id) + '" aria-label="' + esc(t.kind || 'Ticket') + ' ticket, ' + esc(title) + '" style="--pc:' + (TK_COL[t.kind] || TK_COL.Other) + ';--dot:' + (tkPast(t) ? '#8E93A3' : t.file ? '#6FD99B' : '#FFC24D') + '">' +
+      '<span class="pc-x" title="' + (tkPast(t) ? 'Past ticket' : t.file ? 'File saved' : 'No file') + '"></span>' + tkSym(t.kind) +
       '<span class="pc-c" style="font-size:min(17px, ' + (82 / Math.max(lw, 6)).toFixed(2) + 'cqw);letter-spacing:.14em">' + esc(title) + '</span>' + (t.date ? '<span class="pc-d">' + esc(tkWhen(t)) + (tkPast(t) ? ' &middot; past' : '') + '</span>' : '') + tkTicketSym() + '</button>';
   }
   function pushTickets() {
