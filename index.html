@@ -1398,7 +1398,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function ticketsBody() {
     var ts = (S.tickets || []).slice().sort(function (a, b) { var pa = tkPast(a), pb = tkPast(b); if (pa !== pb) return pa ? 1 : -1; return String(a.date || '9999').localeCompare(String(b.date || '9999')); });
-    return '<section class="section">' + (ts.length ? '<div class="pgrid">' + ts.map(ticketCover).join('') + '</div>' : '<div class="card">' + emptyCard('passport', 'No tickets yet', 'Tap the + button to add a ticket. Keep PDFs and screenshots here, even offline.') + '</div>') + '</section>';
+    return '<section class="section">' + (ts.length ? '<div class="pgrid">' + ts.map(ticketCover).join('') + '</div>' : '<div class="card">' + emptyCard('passport', 'No tickets yet', 'Tap the + button to add a ticket. Keep PDFs and screenshots here, even offline.') + '</div>') + '<div class="btns" style="margin-top:14px;justify-content:center"><button class="btn sm" type="button" data-act="drvopen">Find tickets in Google Drive</button></div></section>';
   }
   function findTicket(id) { return (S.tickets || []).filter(function (t) { return t.id === id; })[0]; }
   function ticketSheet(t) {
@@ -1409,6 +1409,45 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       '<div class="btns">' + (t.file ? '<button class="btn primary" type="button" data-tkview="' + esc(t.id) + '">View ticket</button>' : '') + '<button class="btn" type="button" data-tkedit="' + esc(t.id) + '">Edit</button><button class="btn danger" type="button" data-tkdel="' + esc(t.id) + '">Delete</button></div></div></div>';
   }
   function openTicket(id) { var t = findTicket(id); if (!t) return; detail = '__tk:' + id; var sh = document.getElementById('sheet'); sh.innerHTML = ticketSheet(t); sh.hidden = false; }
+
+  /* ---------- recover and tidy ticket files in Google Drive ---------- */
+  function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function guessKind(n) { n = String(n).toLowerCase(); return /train|rail|metro|tram|sydney trains|nsw|opal/.test(n) ? 'Train' : /bus|coach|express/.test(n) ? 'Bus' : /ferry|boat|cruise/.test(n) ? 'Ferry' : /flight|boarding|airline|\b[a-z]{2}\d{2,4}\b/.test(n) ? 'Flight' : /hotel|stay|booking/.test(n) ? 'Hotel' : /event|concert|show|match/.test(n) ? 'Event' : 'Other'; }
+  function openDriveSheet() {
+    var sh = document.getElementById('sheet'); detail = '__drv'; sh.hidden = false;
+    var bar = '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" type="button" data-act="back">Back</button><span class="t" style="font-weight:600">Tickets in Drive</span></div></div><div class="sheet-scroll gut"><div class="sheet-in">';
+    var put = function (h) { sh.innerHTML = bar + h + '</div></div>'; };
+    if (!bridgeOn()) { put('<div class="card"><div class="note">This needs the sync key. Add it in Settings, Google and backup, then try again.</div></div>'); return; }
+    put('<div class="card"><div class="note">Looking in your WingMan Drive folder...</div></div>');
+    bPost('/g/list').then(function (j) {
+      var files = (j.files || []).slice().sort(function (a, b) { return b.t - a.t; }), linked = {};
+      (S.tickets || []).forEach(function (t) { if (t.file && t.file.driveId) linked[t.file.driveId] = 1; });
+      S.flights.concat(S.tracked || []).forEach(function (f) { (f.files || []).forEach(function (x) { if (x.id) linked[x.id] = 1; }); });
+      var groups = {}; files.forEach(function (f) { var k = f.name + '|' + f.size; (groups[k] = groups[k] || []).push(f); });
+      var keep = {}, dups = []; Object.keys(groups).forEach(function (k) {
+        var g = groups[k], keeper = g.filter(function (f) { return linked[f.id]; })[0] || g[0]; keep[keeper.id] = 1;
+        g.forEach(function (f) { if (f.id !== keeper.id && !linked[f.id]) dups.push(f); });
+      });
+      var fresh = files.filter(function (f) { return keep[f.id] && !linked[f.id]; });
+      var row = function (f, on, tag) { return '<label class="row" style="align-items:center"><input type="checkbox" data-drv="' + esc(f.id) + '"' + (on ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin-right:12px"><div style="min-width:0;flex:1"><div class="t" style="overflow-wrap:anywhere">' + esc(f.name) + '</div><div class="d">' + fmtSize(f.size) + ' &middot; ' + esc(df(f.t, MY_TZ)) + (tag ? ' &middot; ' + tag : '') + '</div></div></label>'; };
+      var h = '<div class="card"><div class="note" style="margin:0">' + files.length + ' file' + (files.length === 1 ? '' : 's') + ' in Drive. ' + Object.keys(linked).length + ' already in the app, ' + fresh.length + ' not in the app yet, ' + dups.length + ' duplicate' + (dups.length === 1 ? '' : 's') + '.</div></div>';
+      if (fresh.length) h += '<div class="sgrp">Not in the app yet</div><div class="card tight">' + fresh.map(function (f) { return row(f, true, ''); }).join('') + '</div><div class="btns"><button class="btn primary" type="button" id="drvadd">Add selected as tickets</button></div>';
+      if (dups.length) h += '<div class="sgrp">Duplicate copies</div><div class="card tight">' + dups.map(function (f) { return '<div class="row"><div style="min-width:0;flex:1"><div class="t" style="overflow-wrap:anywhere">' + esc(f.name) + '</div><div class="d">' + fmtSize(f.size) + ' &middot; ' + esc(df(f.t, MY_TZ)) + '</div></div></div>'; }).join('') + '</div><div class="note">One copy of each stays. The extra copies go to your Drive bin, where you can restore them for 30 days.</div><div class="btns"><button class="btn danger" type="button" id="drvtrash">Move ' + dups.length + ' duplicate' + (dups.length === 1 ? '' : 's') + ' to Drive bin</button></div>';
+      if (!fresh.length && !dups.length) h += '<div class="card"><div class="note">Everything in Drive is already in the app, with no duplicates.</div></div>';
+      put(h); var m = {}; files.forEach(function (f) { m[f.id] = f; });
+      var add = sh.querySelector('#drvadd'); if (add) add.addEventListener('click', function () {
+        var ids = [].slice.call(sh.querySelectorAll('[data-drv]')).filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-drv'); }); if (!ids.length) return;
+        S.tickets = S.tickets || []; ids.forEach(function (id, i) { var f = m[id], nm = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40);
+          S.tickets.push({ id: 't' + Date.now().toString(36) + i, title: nm, kind: guessKind(f.name), holders: [], date: '', time: '', rem: { on: false, l: [] }, file: { name: f.name, type: f.mime || '', drive: f.url, driveId: f.id } }); });
+        save(); closeDetail(); toast(ids.length + ' ticket' + (ids.length === 1 ? '' : 's') + ' added', 'Open one to add date and travellers');
+      });
+      var tr = sh.querySelector('#drvtrash'); if (tr) tr.addEventListener('click', function () {
+        if (!tr.getAttribute('data-armed')) { tr.setAttribute('data-armed', '1'); tr.textContent = 'Tap again to confirm'; return; }
+        tr.disabled = true; tr.textContent = 'Moving...';
+        bPost('/g/trash', { ids: dups.map(function (f) { return f.id; }) }).then(function (r2) { toast('Cleaned up', (r2.trashed || 0) + ' duplicate' + (r2.trashed === 1 ? '' : 's') + ' in your Drive bin'); openDriveSheet(); }, function (e) { tr.disabled = false; tr.textContent = 'Try again'; toast('Could not clean up', e.message || ''); });
+      });
+    }, function (e) { put('<div class="card"><div class="note">' + esc((e && e.message) || 'Could not reach Google.') + (/not found/i.test((e && e.message) || '') ? ' Redeploy Code.gs (Manage deployments, Edit, New version) so it has the Drive tools.' : '') + '</div></div>'); });
+  }
   function openTicketEdit(id) {
     var hold0, t = findTicket(id) || { id: '', kind: 'Flight', title: '', holder: '', date: '', time: '', ref: '', notes: '', file: null }, isNew = !t.id, pend = null, rem0 = t.rem ? { on: !!t.rem.on, l: t.rem.l || [] } : { on: true, l: [1440, 180] };
     hold0 = t.holders || (t.holder ? t.holder.split(/\s*,\s*/) : []);
@@ -1447,6 +1486,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       var key = 'tk' + rec.id + Date.now().toString(36);
       idbDo('readwrite', function (st) { return st.put(pend, key); }).then(function () {
         if (rec.file && rec.file.key) idbDo('readwrite', function (st) { return st.delete(rec.file.key); }).catch(function () {});
+        if (rec.file && rec.file.driveId && bridgeOn()) bPost('/g/trash', { ids: [rec.file.driveId] }).catch(function () {});
         rec.file = { key: key, name: pend.name || 'Ticket', type: pend.type || '' }; done();
         if (gOk()) gUpload(pend).then(function (r) { rec.file.drive = r && r.webViewLink || ''; rec.file.driveId = r && r.id || driveIdOf(rec.file.drive); save(); }, function () {});
       }, function () { sh.querySelector('#tkmsg').textContent = 'Could not save the file on this phone.'; });
@@ -2668,7 +2708,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (el.hasAttribute('data-tkview')) { showTicket(el.getAttribute('data-tkview')); return; }
     if (el.hasAttribute('data-tkedit')) { openTicketEdit(el.getAttribute('data-tkedit')); return; }
     if (el.hasAttribute('data-tkdel')) {
-      if (el.getAttribute('data-armed')) { var tid = el.getAttribute('data-tkdel'), tt = findTicket(tid); S.tickets = (S.tickets || []).filter(function (x) { return x.id !== tid; }); if (tt && tt.file && tt.file.key) idbDo('readwrite', function (st) { return st.delete(tt.file.key); }).catch(function () {}); save(); closeDetail(); toast('Ticket deleted'); }
+      if (el.getAttribute('data-armed')) { var tid = el.getAttribute('data-tkdel'), tt = findTicket(tid); S.tickets = (S.tickets || []).filter(function (x) { return x.id !== tid; }); if (tt && tt.file && tt.file.key) idbDo('readwrite', function (st) { return st.delete(tt.file.key); }).catch(function () {}); if (tt && tt.file && tt.file.driveId && bridgeOn()) bPost('/g/trash', { ids: [tt.file.driveId] }).catch(function () {}); save(); closeDetail(); toast('Ticket deleted'); }
       else { el.setAttribute('data-armed', '1'); el.textContent = 'Tap again to delete'; }
       return;
     }
@@ -2692,7 +2732,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       return;
     }
     var act = el.getAttribute('data-act');
-    if (act === 'back') closeDetail();
+    if (act === 'drvopen') openDriveSheet();
+    else if (act === 'back') closeDetail();
     else if (act === 'refresh') {
       var rf = findFlight(el.getAttribute('data-id') || liveSel); if (!rf) return;
       if (!adbKey()) { toast('Live data key needed', 'Add it in Settings.'); return; }

@@ -240,6 +240,16 @@ function bridge(b) {
       var name = String(b.name || 'file').replace(/[\\\/]/g, '_').slice(0, 120), blob = Utilities.newBlob(Utilities.base64Decode(String(b.b64 || '')), String(b.mime || 'application/octet-stream'), name);
       var fl = wmFolder().createFile(blob); return out({ ok: true, id: fl.getId(), name: fl.getName(), url: fl.getUrl() });
     }
+    if (b.action === '/g/list') {
+      var lf = [], li2 = wmFolder().getFiles();
+      while (li2.hasNext() && lf.length < 400) { var q = li2.next(), mt = q.getMimeType(); if (q.isTrashed() || q.getName().indexOf('wingman-backup-') === 0 || mt === 'application/vnd.google-apps.spreadsheet') continue; lf.push({ id: q.getId(), name: q.getName(), mime: mt, size: q.getSize(), t: q.getDateCreated().getTime(), url: q.getUrl() }); }
+      return out({ ok: true, files: lf });
+    }
+    if (b.action === '/g/trash') {
+      var wid = wmFolder().getId(), n2 = 0, idl = Array.isArray(b.ids) ? b.ids.slice(0, 200) : [];
+      idl.forEach(function (x) { x = String(x); if (!/^[A-Za-z0-9_-]{10,80}$/.test(x)) return; try { var ff = DriveApp.getFileById(x), ps = ff.getParents(), ok = false; while (ps.hasNext()) { if (ps.next().getId() === wid) ok = true; } if (ok && !ff.isTrashed() && ff.getName().indexOf('wingman-backup-') !== 0) { ff.setTrashed(true); n2++; } } catch (e) {} });
+      return out({ ok: true, trashed: n2 });
+    }
     if (b.action === '/g/file') {
       var fid = String(b.id || ''); if (!/^[A-Za-z0-9_-]{10,80}$/.test(fid)) return out({ error: 'bad id' });
       var df; try { df = DriveApp.getFileById(fid); } catch (e) { return out({ error: 'File not found in Drive.' }); }
