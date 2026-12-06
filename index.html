@@ -773,7 +773,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function bridgeOn() { return !!(bridgeKey() && lsGet('wingman-push-url')); }
   function bPost(path, body) {
     return fetch(lsGet('wingman-push-url').replace(/\/+$/, ''), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: path, key: bridgeKey() }, body || {})) }).then(function (x) {
-      return x.json().catch(function () { return {}; }).then(function (j) { if (!x.ok) throw new Error('Google bridge replied ' + x.status); if (j.error) throw new Error(j.error); return j; });
+      return x.json().catch(function () { return {}; }).then(function (j) { if (x.status === 429) APIPAUSE = Date.now() + 3600000;
+      if (!x.ok) throw new Error('Google bridge replied ' + x.status); if (j.error) throw new Error(j.error); return j; });
     }, function () { throw new Error('Could not reach your Google bridge. Check the address and your connection.'); });
   }
   if (bridgeOn()) { G.linked = true; if (!G.email) G.email = lsGet('wingman-bridge-email'); }
@@ -1711,7 +1712,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       (f.tracked ? '<button class="btn sm" data-save="' + f.id + '">Save to My Flights</button><button class="btn sm danger" data-untrack="' + f.id + '">Stop tracking</button>' : '') + '</div>';
   }
   /* ---------- live search: flight number, airport departures, route (AeroDataBox) ---------- */
-  var SR = {}, SRT = { key: null, t: 0 }, NUMRE = /^\s*([A-Za-z0-9]{2})\s?(\d{1,4})\s*$/;
+  var APIPAUSE = 0, SR = {}, SRT = { key: null, t: 0 }, NUMRE = /^\s*([A-Za-z0-9]{2})\s?(\d{1,4})\s*$/;
   function adb(path) {
     return fetch('https://aerodatabox.p.rapidapi.com' + path, { headers: { 'X-RapidAPI-Key': adbKey(), 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } }).then(function (x) {
       if (x.status === 204 || x.status === 404) return null;
@@ -1744,7 +1745,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function pollFlight(f, force) {
     if (!adbKey()) return Promise.resolve(false);
-    var n = Date.now(), win = f.dep - n, gap = n >= f.dep - 3 * 3600000 ? 5 * 60000 : win < 48 * 3600000 ? 30 * 60000 : win < 14 * 86400000 ? 6 * 3600000 : 86400000;
+    var n = Date.now(), win = f.dep - n, gap = n >= f.dep - 3 * 3600000 ? 15 * 60000 : win < 48 * 3600000 ? 60 * 60000 : win < 14 * 86400000 ? 12 * 3600000 : 86400000;
+    if (n < APIPAUSE) return Promise.resolve(false);
     if (f.chk && n - f.chk < (force ? 20000 : gap)) return Promise.resolve(false);
     if (effArr(f) < n - 6 * 3600000 && f.chk) return Promise.resolve(false);
     var tz = AP[f.from] ? AP[f.from].tz : 'UTC';
@@ -1757,7 +1759,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       ch.forEach(function (c) { S.alerts.push({ id: 'a' + (S.nextId++), fid: f.id, type: c.type, title: c.title, body: c.body, at: Date.now(), unread: true }); });
       if (ch.length) toast(ch[0].title, ch[0].body);
       return true;
-    }, function (e) { POLLERR = e.message; f.chk = f.chk || 0; return false; });
+    }, function (e) { POLLERR = e.message; f.chk = Date.now(); return false; });
   }
   function afterPoll() {
     housekeeping(); save();

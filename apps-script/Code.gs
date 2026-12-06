@@ -115,6 +115,7 @@ function hm(ts, tz) { return Utilities.formatDate(new Date(ts), tz, 'HH:mm'); }
 function fetchStatus(f, key) {
   var date = Utilities.formatDate(new Date(f.dep), f.tz || 'UTC', 'yyyy-MM-dd');
   var r = UrlFetchApp.fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(f.no) + '/' + date + '?withAircraftImage=false&withLocation=false', { muteHttpExceptions: true, headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
+  if (r.getResponseCode() === 429) throw new Error('quota');
   if (r.getResponseCode() !== 200) return null;
   var j = JSON.parse(r.getContentText()), x = (Array.isArray(j) ? j : []).filter(function (q) { return q.departure && q.departure.airport && String(q.departure.airport.iata).toUpperCase() === f.from; })[0];
   if (!x) return null; var d = x.departure, dt = mvT(d), st = x.status || '';
@@ -141,7 +142,7 @@ function runDevice(rec, now) {
   rec.st = rec.st || {}; rec.sent = rec.sent || {}; var pushes = [], key = PropertiesService.getScriptProperties().getProperty('ADB_KEY');
   (rec.flights || []).forEach(function (f) {
     var st = rec.st[f.id] = rec.st[f.id] || { delay: f.delay || 0, gate: f.gate || '', terminal: f.terminal || '', cancelled: !!f.cancelled, chk: 0 };
-    var win = f.dep - now, gap = now >= f.dep - 3 * 3600000 ? 9 * 60000 : win < 48 * 3600000 ? 29 * 60000 : Infinity, mine = [];
+    var win = f.dep - now, gap = now >= f.dep - 3 * 3600000 ? 19 * 60000 : win < 48 * 3600000 ? 59 * 60000 : Infinity, mine = [];
     if (key && win < 48 * 3600000 && now < f.arr + 3 * 3600000 && now - st.chk >= gap) {
       st.chk = now;
       try { var nw = fetchStatus(f, key); if (nw) { mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; } } catch (e) {}
