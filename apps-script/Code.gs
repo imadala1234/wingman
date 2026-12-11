@@ -118,8 +118,8 @@ function fetchStatus(f, key) {
   if (r.getResponseCode() === 429) throw new Error('quota');
   if (r.getResponseCode() !== 200) return null;
   var j = JSON.parse(r.getContentText()), x = (Array.isArray(j) ? j : []).filter(function (q) { return q.departure && q.departure.airport && String(q.departure.airport.iata).toUpperCase() === f.from; })[0];
-  if (!x) return null; var d = x.departure, dt = mvT(d), st = x.status || '';
-  return { delay: dt.s && dt.r ? Math.round((dt.r - dt.s) / 60000) : 0, gate: d.gate || '', terminal: d.terminal || '', cancelled: /cancel/i.test(st) };
+  if (!x) return null; var d = x.departure, dt = mvT(d), st = x.status || '', a = x.arrival || {};
+  return { delay: dt.s && dt.r ? Math.round((dt.r - dt.s) / 60000) : 0, gate: d.gate || '', terminal: d.terminal || '', cancelled: /cancel/i.test(st), belt: a.baggageBelt ? String(a.baggageBelt).slice(0, 8) : '', aterm: a.terminal || '' };
 }
 function changes(f, old, nw) {
   var out = [], eff = f.dep + nw.delay * 60000;
@@ -127,6 +127,7 @@ function changes(f, old, nw) {
   else if (Math.abs(nw.delay - old.delay) >= 5) out.push({ k: 'd' + nw.delay, title: nw.delay > 0 ? f.no + ' delayed ' + nw.delay + ' min' : f.no + ' is back on time', body: 'New departure ' + hm(eff, f.tz) + ' from ' + f.fromName + '.' });
   if (nw.gate && nw.gate !== old.gate) out.push({ k: 'g' + nw.gate, title: old.gate ? 'Gate change for ' + f.no : 'Gate assigned for ' + f.no, body: old.gate ? 'Gate ' + old.gate + ' is now ' + nw.gate + '.' : 'Gate ' + nw.gate + (nw.terminal ? ', Terminal ' + nw.terminal : '') + '.' });
   else if (nw.terminal && nw.terminal !== old.terminal) out.push({ k: 't' + nw.terminal, title: 'Terminal change for ' + f.no, body: 'Terminal ' + nw.terminal + '.' });
+  if (nw.belt && nw.belt !== old.belt && Date.now() > f.arr + nw.delay * 60000 - 90 * 60000) out.push({ k: 'b' + nw.belt, title: 'Bags on belt ' + nw.belt, body: f.no + ' from ' + f.fromName + ' at ' + f.toName + (nw.aterm ? ', Terminal ' + nw.aterm : '') + '.' });
   return out;
 }
 function reminders(f, st, set, now) {
@@ -145,7 +146,7 @@ function runDevice(rec, now) {
     var win = f.dep - now, gap = now >= f.dep - 3 * 3600000 ? 19 * 60000 : win < 48 * 3600000 ? 59 * 60000 : Infinity, mine = [];
     if (key && win < 48 * 3600000 && now < f.arr + 3 * 3600000 && now - st.chk >= gap) {
       st.chk = now;
-      try { var nw = fetchStatus(f, key); if (nw) { mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; } } catch (e) {}
+      try { var nw = fetchStatus(f, key); if (nw) { mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; st.belt = nw.belt || st.belt || ''; } } catch (e) {}
     }
     mine = mine.concat(reminders(f, st, rec.settings || {}, now)); mine.forEach(function (c) { c.fid = f.id; pushes.push(c); });
   });

@@ -678,6 +678,37 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 :root[data-theme="dark"] body::before, :root[data-theme="dark"] .sheet::before { opacity: .2; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body::before, :root:not([data-theme="light"]) .sheet::before { opacity: .2; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --g-fill: rgba(255,255,255,.8); } }
+
+/* ---- departure-board tiles ---- */
+.flip { display: inline-flex; align-items: baseline; gap: 2px; perspective: 420px; vertical-align: baseline; }
+.flip .ft { display: inline-block; min-width: .7em; padding: .06em .07em .04em; text-align: center; border-radius: .16em; line-height: 1.06; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,.08) 49%, rgba(0,0,0,.45) 49%, rgba(0,0,0,.45) 52%, rgba(255,255,255,.05) 52%, rgba(255,255,255,.1) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 2px 5px rgba(0,0,0,.28); transform-origin: 50% 50%; backface-visibility: hidden; }
+.flip .ft.go { animation: ftflip .6s cubic-bezier(.3,.7,.3,1) both; }
+@keyframes ftflip { 0% { transform: rotateX(-92deg); opacity: .15; } 60% { transform: rotateX(14deg); opacity: 1; } 100% { transform: rotateX(0); } }
+.flip .fu { font-size: .52em; margin: 0 .16em 0 .06em; opacity: .85; }
+.flip .fsp { width: .2em; }
+.hero-count .flip { font-size: 28px; }
+.hero-count.sm .flip { font-size: 18px; }
+.hero-meta b .flip { font-size: 18px; }
+.hero-belt { display: flex; align-items: center; gap: 8px; }
+.hero-belt .lbl { font-size: 13px; font-weight: 600; opacity: .85; }
+.card .beltrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 8px; font-weight: 600; }
+.card .beltrow .flip { font-size: 22px; font-family: var(--f-mono); font-weight: 700; color: var(--accent-text); }
+.card .beltrow .flip .ft { background: color-mix(in srgb, var(--ink) 82%, transparent); color: #FFD25C; }
+.beltv { color: var(--accent-text); font-weight: 600; }
+.pass-ac { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 10px; font-size: 14px; }
+.pass-ac span:last-child { font-weight: 600; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .flip .ft.go { animation: none; } }
+/* ---- moving plane on the Next flight card ---- */
+.hero-route.fly { flex: 1; min-width: 0; }
+.hero-route.fly .line { flex: 1; width: auto; min-width: 60px; position: relative; }
+.hero-route.fly .line i { position: absolute; left: 0; top: -2px; height: 2px; width: calc(var(--p, 0) * 100%); background: var(--accent-hero, #F2B33D); border-radius: 2px; transition: width 1s linear; }
+.hero-route.fly .line svg { left: calc(var(--p, 0) * 100%); width: 20px; height: 20px; transition: left 1s linear; filter: drop-shadow(0 0 6px rgba(255,200,80,.55)); }
+.hero-meta .hero-count.sm { font-size: 18px; color: var(--accent-hero, #F2B33D); }
+/* ---- sky that follows the time of day where you land ---- */
+.hero.sky-night { background: radial-gradient(1.3px 1.3px at 14% 20%, rgba(255,255,255,.85), transparent 70%), radial-gradient(1px 1px at 34% 9%, rgba(255,255,255,.7), transparent 70%), radial-gradient(1.2px 1.2px at 63% 16%, rgba(255,255,255,.75), transparent 70%), radial-gradient(1px 1px at 81% 7%, rgba(255,255,255,.6), transparent 70%), radial-gradient(1.4px 1.4px at 90% 30%, rgba(255,255,255,.7), transparent 70%), radial-gradient(1px 1px at 48% 27%, rgba(255,255,255,.5), transparent 70%), radial-gradient(120px 90px at 88% 12%, rgba(190,205,255,.14), transparent 70%), linear-gradient(165deg, #0B1838 0%, #08112B 58%, #050A1D 100%) !important; }
+.hero.sky-dawn { background: radial-gradient(260px 120px at 85% 108%, rgba(255,170,90,.55), transparent 70%), linear-gradient(172deg, #111A45 0%, #33295C 46%, #74435A 78%, #A65A45 100%) !important; }
+.hero.sky-day { background: radial-gradient(150px 110px at 90% 0%, rgba(255,236,170,.32), transparent 70%), linear-gradient(165deg, #0C2D63 0%, #144987 58%, #22609F 100%) !important; }
+.hero.sky-dusk { background: radial-gradient(280px 120px at 10% 108%, rgba(255,140,70,.5), transparent 70%), linear-gradient(172deg, #17163F 0%, #422253 44%, #7C3446 78%, #A24A2C 100%) !important; }
 </style>
 
 <header class="top gut"><div id="top"></div></header>
@@ -1168,14 +1199,44 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
 
   /* ---------- views ---------- */
+  /* departure-board tiles: digits and capitals flip when they change */
+  var FLIPS = {}, RMO = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function flipHtml(key, text) {
+    var t = String(text), old = FLIPS[key], h = '', k = 0;
+    for (var i = 0; i < t.length; i++) {
+      var c = t.charAt(i), ch = old == null || old.length !== t.length || old.charAt(i) !== c;
+      if (c === ' ') { h += '<span class="fsp"></span>'; continue; }
+      if (/[0-9A-Z\-]/.test(c)) { h += '<span class="ft' + (ch && !RMO ? ' go' : '') + '" style="animation-delay:' + (k * 45) + 'ms">' + esc(c) + '</span>'; if (ch) k++; }
+      else h += '<span class="fu">' + esc(c) + '</span>';
+    }
+    FLIPS[key] = t; return '<span class="flip" aria-label="' + esc(t) + '">' + h + '</span>';
+  }
+  /* the Next flight card's sky follows the time of day where you're landing */
+  function skyOf(f) {
+    var b = AP[f.to]; if (!b) return 'night';
+    var hr = parseInt(tf(Date.now(), b.tz).slice(0, 2), 10);
+    return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 20 ? 'dusk' : 'night';
+  }
   function homeView() {
-    var n = upcoming()[0], h = head('Home', { clock: true });
+    var n = upcoming()[0], h = head('Home', { clock: true }), now = Date.now();
+    var jl = S.flights.filter(function (f) { var x = effArr(f); return !f.cancelled && AP[f.from] && AP[f.to] && x <= now && now - x < (f.belt ? 90 : 45) * 60000; }).sort(function (x, y) { return effArr(y) - effArr(x); })[0];
+    if (jl && (!n || effDep(n) - now > 3 * 3600000)) n = jl;
     if (n) {
-      var a = AP[n.from], s = status(n);
-      h += '<section class="hero" aria-label="Next flight">' +
-        '<div class="r1"><span class="label" style="display:flex;align-items:center">' + abadge(n) + 'Next flight &middot; ' + esc(n.no) + '</span><span class="pill ' + s[1] + '">' + s[0] + '</span></div>' +
-        '<div class="r2"><div class="hero-route"><span class="code">' + n.from + '</span><span class="line">' + PLANE + '</span><span class="code">' + n.to + '</span></div><div class="hero-count" data-cd="' + effDep(n) + '" data-mode="big"></div></div>' +
-        '<div class="r3"><div class="hero-meta"><span><b>' + tf(effDep(n), a.tz) + '</b> ' + df(effDep(n), a.tz) + '</span><span><b>' + esc(tlabel(n.terminal)) + '</b> &middot; Gate <b>' + esc(n.gate || 'TBA') + '</b></span></div>' +
+      var a = AP[n.from], b = AP[n.to], s = status(n), d = effDep(n), ar = effArr(n), air = now > d && now < ar, done = now >= ar, r2, meta;
+      if (air) {
+        r2 = '<div class="hero-route fly" data-prog="' + d + '|' + ar + '" style="--p:' + Math.max(0, Math.min(1, (now - d) / (ar - d))).toFixed(4) + '"><span class="code">' + n.from + '</span><span class="line"><i></i>' + PLANE + '</span><span class="code">' + n.to + '</span></div>';
+        meta = '<span>Lands in <b class="hero-count sm" data-cd="' + ar + '" data-mode="big" data-past="Landed" data-flip="cd' + n.id + '"></b></span><span><b>' + tf(ar, b.tz) + '</b> ' + df(ar, b.tz) + (n.aterm ? ' &middot; ' + esc(tlabel(n.aterm)) : '') + '</span>';
+      } else if (done) {
+        r2 = '<div class="hero-route"><span class="code">' + n.from + '</span><span class="line">' + PLANE + '</span><span class="code">' + n.to + '</span></div>' + (n.belt ? '<div class="hero-belt"><span class="lbl">Belt</span><span class="hero-count">' + flipHtml('hb' + n.id, n.belt) + '</span></div>' : '');
+        meta = '<span>Landed <b>' + tf(ar, b.tz) + '</b> ' + df(ar, b.tz) + '</span><span>' + (n.belt ? 'Bags on belt <b>' + esc(n.belt) + '</b>' : 'Belt <b>not published yet</b>') + (n.aterm ? ' &middot; ' + esc(tlabel(n.aterm)) : '') + '</span>';
+      } else {
+        r2 = '<div class="hero-route"><span class="code">' + n.from + '</span><span class="line">' + PLANE + '</span><span class="code">' + n.to + '</span></div><div class="hero-count" data-cd="' + d + '" data-mode="big" data-flip="cd' + n.id + '"></div>';
+        meta = '<span><b>' + tf(d, a.tz) + '</b> ' + df(d, a.tz) + '</span><span><b>' + esc(tlabel(n.terminal)) + '</b> &middot; Gate <b>' + flipHtml('hg' + n.id, n.gate || 'TBA') + '</b></span>';
+      }
+      h += '<section class="hero sky-' + skyOf(n) + '" aria-label="' + (air ? 'Flight in the air' : done ? 'Flight just landed' : 'Next flight') + '">' +
+        '<div class="r1"><span class="label" style="display:flex;align-items:center">' + abadge(n) + (air ? esc(n.no) + ' to ' + esc(b.n) : done ? esc(n.no) + ' in ' + esc(b.n) : 'Next flight &middot; ' + esc(n.no)) + '</span><span class="pill ' + s[1] + '">' + s[0] + '</span></div>' +
+        '<div class="r2">' + r2 + '</div>' +
+        '<div class="r3"><div class="hero-meta">' + meta + '</div>' +
         '<div class="btns"><button class="btn primary" data-open="' + n.id + '">Open</button><button class="btn" data-live="' + n.id + '">Live</button></div></div></section>';
     } else {
       h += '<section class="card">' + emptyCard('runway', 'No upcoming flights', 'Tap the + button to add one. Your next flight shows here with a countdown.') + '</section>';
@@ -1668,9 +1729,9 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     var a = AP[f.from], b = AP[f.to], s = status(f), n = Date.now(), d = effDep(f), ar = effArr(f), air = n > d, p = Math.max(0, Math.min(1, (n - d) / (ar - d))), pc = Math.round(p * 100);
     var h = '<section class="card tight"><div class="sechead"><span class="label">' + esc(f.airline || 'Flight') + ' &middot; ' + esc(f.no) + '</span><span style="display:flex;gap:8px;align-items:center"><span class="pill ' + s[1] + '">' + s[0] + '</span><button class="btn sm" data-lview="map">Map</button></span></div>' +
       '<div class="lrow"><div><span class="label">' + (air ? 'Lands in' : 'Departs in') + '</span><div class="cd" data-cd="' + (air ? ar : d) + '" data-mode="big" data-past="' + (air ? 'Landed' : 'Departed') + '"></div></div>' +
-      '<div class="lnote">' + dur(f.dep, f.arr) + ' flight<br>' + Math.round(km(f) / 10) * 10 + ' km' + (air ? '<br>' + pc + '% complete' : '') + '</div></div>' +
+      '<div class="lnote">' + (f.acm ? esc(f.acm) + '<br>' : '') + dur(f.dep, f.arr) + ' flight<br>' + Math.round(km(f) / 10) * 10 + ' km' + (air ? '<br>' + pc + '% complete' : '') + '</div></div>' +
       '<div class="tkrow"><span class="code">' + f.from + '</span><div class="tk" role="img" aria-label="' + pc + ' percent of the flight completed"><i style="width:calc(' + p + ' * (100% - 24px) + 12px)"></i><span class="plane" style="left:calc(12px + ' + p + ' * (100% - 24px))">' + PLANE + '</span></div><span class="code">' + f.to + '</span></div>' +
-      '<div class="times">' + tcell('Departure', f.dep, d, a.tz, '<span class="nw">' + esc(tlabel(f.terminal)) + '</span> &middot; <span class="nw">Gate ' + esc(f.gate || 'TBA') + '</span>') + tcell('Arrival', f.arr, ar, b.tz, (f.aterm ? '<span class="nw">' + esc(tlabel(f.aterm)) + '</span> &middot; ' : '') + '<span class="nw">Gate ' + esc(f.agate || 'TBA') + '</span>', 'r') + '</div>' +
+      '<div class="times">' + tcell('Departure', f.dep, d, a.tz, '<span class="nw">' + esc(tlabel(f.terminal)) + '</span> &middot; <span class="nw">Gate ' + esc(f.gate || 'TBA') + '</span>') + tcell('Arrival', f.arr, ar, b.tz, (f.aterm ? '<span class="nw">' + esc(tlabel(f.aterm)) + '</span> &middot; ' : '') + '<span class="nw">Gate ' + esc(f.agate || 'TBA') + '</span>' + (f.belt ? ' &middot; <span class="nw beltv">Belt ' + esc(f.belt) + '</span>' : ''), 'r') + '</div>' +
       liveRow(f) + '</section>';
     if (nx) {
       var lay = effDep(nx) - ar, tight = lay < 60 * 60000;
@@ -1732,6 +1793,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (d.terminal) f.terminal = d.terminal; if (d.gate) f.gate = d.gate; if (d.checkInDesk) f.desk = String(d.checkInDesk);
     if (a.terminal) f.aterm = a.terminal; if (a.gate) f.agate = a.gate;
     f.st = x.status || ''; f.cancelled = /cancel/i.test(f.st);
+    var acf = x.aircraft || {}, oldBelt = f.belt || ''; if (acf.model) f.acm = String(acf.model).slice(0, 40);
+    if (a.baggageBelt) f.belt = String(a.baggageBelt).slice(0, 8);
     var l = x.location;
     if (l && l.lat != null) { var gs = l.groundSpeed || {}, al = l.altitude || {}; f.loc = { lat: l.lat, lon: l.lon, alt: al.meter != null ? al.meter : null, spd: gs.kmPerHour != null ? gs.kmPerHour : gs.kmh != null ? gs.kmh : null, at: tsOf({ utc: l.reportedAtUtc }) || Date.now() }; } else if (f.loc && Date.now() - f.loc.at > 30 * 60000) f.loc = null;
     if (!first) {
@@ -1741,6 +1804,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       if (f.gate && f.gate !== old.gate && T.gate !== false) ch.push({ type: 'gate', title: old.gate ? 'Gate change for ' + f.no : 'Gate assigned for ' + f.no, body: old.gate ? 'Gate ' + old.gate + ' is now ' + f.gate + '.' : 'Gate ' + f.gate + (f.terminal ? ', Terminal ' + f.terminal : '') + '.' });
       else if (f.terminal && f.terminal !== old.terminal && T.gate !== false) ch.push({ type: 'gate', title: 'Terminal change for ' + f.no, body: 'Terminal ' + f.terminal + '.' });
     }
+    if (f.belt && f.belt !== oldBelt && (S.settings || {}).gate !== false && Date.now() > effArr(f) - 90 * 60000) ch.push({ type: 'gate', title: 'Bags on belt ' + f.belt, body: f.no + ' from ' + AP[f.from].n + ' at ' + AP[f.to].n + (f.aterm ? ', ' + (/terminal/i.test(f.aterm) ? f.aterm : 'Terminal ' + f.aterm) : '') + '.' });
     f.chk = Date.now(); return ch;
   }
   function pollFlight(f, force) {
@@ -1919,14 +1983,15 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (addMode === 'number') return '<div class="note">Type the airline code and number, such as QF520 or SQ 232, then pick the date.</div>';
     var IR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 17c6-1 2-9 8-10"/></svg>',
       IT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M9 9v6" stroke-dasharray="1.5 2"/></svg>',
-      IE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 19l1-4L17 4l3 3L9 18l-4 1Z"/></svg>';
+      IE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 19l1-4L17 4l3 3L9 18l-4 1Z"/></svg>',
+      IS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>';
     var al = ['QF', 'VA', 'JQ', 'SQ', 'EK', 'AI'].filter(function (c) { return AIRLINES[c]; }), ap = ['SYD', 'MEL', 'BNE', 'SIN', 'HYD', 'DXB'].filter(function (c) { return AP[c]; });
     return '<div class="list"><button type="button" class="lrowb" data-addmode="route"><span class="ico">' + IR + '</span><span class="tx"><b>Find by route</b></span></button>' +
       '<button type="button" class="lrowb" data-addmode="number"><span class="ico">' + IT + '</span><span class="tx"><b>Find by flight number</b></span></button></div>' +
       '<div class="sechead" style="margin-top:14px"><span class="label">Suggested</span></div><div class="list">' +
       al.map(function (c) { return '<button type="button" class="lrowb" data-hint="' + esc(AIRLINES[c]) + '"><span class="ico">' + c + '</span><span class="tx"><b>' + esc(AIRLINES[c]) + '</b><small>' + c + '</small></span></button>'; }).join('') +
       ap.map(function (c) { return '<button type="button" class="lrowb" data-hint="' + c + '"><span class="ico">' + c + '</span><span class="tx"><b>' + esc(AP[c].n) + '</b><small>' + c + ' &middot; ' + esc(AP[c].n) + '</small></span></button>'; }).join('') + '</div>' +
-      '<div class="sechead" style="margin-top:14px"><span class="label">More</span></div><div class="list"><button type="button" class="lrowb" data-go="add-manual"><span class="ico">' + IE + '</span><span class="tx"><b>Enter details manually</b><small>Any airline, with booking reference and seat</small></span></button></div>' +
+      '<div class="sechead" style="margin-top:14px"><span class="label">More</span></div><div class="list"><label class="lrowb" style="cursor:pointer"><span class="ico">' + IS + '</span><span class="tx"><b>Scan a boarding pass</b><small>Photo, screenshot or PDF of the barcode</small></span><input type="file" accept="image/*,application/pdf" data-bpscan hidden></label><button type="button" class="lrowb" data-go="add-manual"><span class="ico">' + IE + '</span><span class="tx"><b>Enter details manually</b><small>Any airline, with booking reference and seat</small></span></button></div>' +
       '';
   }
   function hydrate(key, then) {
@@ -2402,6 +2467,106 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     });
     return out;
   }
+  /* ---------- boarding pass barcode (IATA BCBP) ---------- */
+  function bcbpDate(jd, now) {
+    var n = new Date(now || Date.now()), best = '', bd = Infinity;
+    [-1, 0, 1].forEach(function (k) {
+      var y = n.getUTCFullYear() + k, t = Date.UTC(y, 0, 1) + (jd - 1) * 86400000, d = Math.abs(t - n.getTime());
+      if (jd >= 1 && jd <= 366 && new Date(t).getUTCFullYear() === y && d < bd) { bd = d; best = new Date(t).toISOString().slice(0, 10); }
+    });
+    return best;
+  }
+  function bcbpName(raw) {
+    var s = String(raw || '').trim().replace(/\s+(MR|MRS|MS|MISS|MSTR|MASTER|DR|CHD|INF)$/i, ''), p = s.split('/');
+    var nm = (p.length > 1 ? p[1].trim() + ' ' + p[0].trim() : s).replace(/\s+/g, ' ').trim();
+    return nm.toLowerCase().replace(/(^|[\s'\-])\w/g, function (c) { return c.toUpperCase(); });
+  }
+  function parseBcbp(text, now) {
+    var t = String(text || '').replace(/[\r\n]+$/, '');
+    if (!/^M[1-4]/.test(t) || t.length < 58) return null;
+    var legs = +t.charAt(1), name = bcbpName(t.slice(2, 22)), pos = 23, out = [];
+    for (var i = 0; i < legs; i++) {
+      if (t.length < pos + 37) break;
+      var L = t.slice(pos, pos + 37), size = parseInt(L.slice(35, 37), 16);
+      var cd = L.slice(13, 16).trim().toUpperCase(), fn = L.slice(16, 21).trim().replace(/^0+(?=\d)/, '').toUpperCase(), jd = parseInt(L.slice(21, 24), 10);
+      var seat = L.slice(25, 29).trim().replace(/^0+(?=\d)/, '').toUpperCase();
+      var g = { no: cd + fn, cd: cd, from: L.slice(7, 10).toUpperCase(), to: L.slice(10, 13).toUpperCase(), date: isNaN(jd) ? '' : bcbpDate(jd, now), t1: '', t2: '', seat: /^\d{1,3}[A-Z]$/.test(seat) ? seat : '', ref: L.slice(0, 7).trim().toUpperCase(), pax: name ? [name] : [] };
+      if (/^[A-Z0-9]{2,3}$/.test(cd) && /^\d{1,4}[A-Z]?$/.test(fn) && /^[A-Z]{3}$/.test(g.from) && /^[A-Z]{3}$/.test(g.to)) out.push(g);
+      pos += 37 + (isNaN(size) ? 0 : size);
+    }
+    return out.length ? out : null;
+  }
+  function bcbpMerge(texts, now) {
+    var segs = [], by = {};
+    texts.forEach(function (tx) {
+      (parseBcbp(tx, now) || []).forEach(function (g) {
+        var k = g.no + '|' + g.date + '|' + g.from, h = by[k];
+        if (!h) { by[k] = g; segs.push(g); return; }
+        g.pax.forEach(function (p) { if (h.pax.indexOf(p) < 0) h.pax.push(p); });
+        if (g.seat && (', ' + h.seat + ',').indexOf(', ' + g.seat + ',') < 0) h.seat = h.seat ? h.seat + ', ' + g.seat : g.seat;
+        if (!h.ref) h.ref = g.ref;
+      });
+    });
+    return segs;
+  }
+  var ZXP = null, ZXO = { formats: ['PDF417', 'Aztec', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 8 };
+  function loadZx() {
+    if (ZXP) return ZXP;
+    ZXP = new Promise(function (res, rej) {
+      var sc = document.createElement('script'); sc.src = 'vendor/zxing-reader.js';
+      sc.onload = function () { try { window.ZXingWASM.setZXingModuleOverrides({ locateFile: function (p, pre) { return /\.wasm$/.test(p) ? new URL('vendor/' + p, location.href).href : pre + p; } }); res(window.ZXingWASM); } catch (e) { ZXP = null; rej(e); } };
+      sc.onerror = function () { ZXP = null; rej(new Error('scanner')); }; document.head.appendChild(sc);
+    });
+    return ZXP;
+  }
+  function canvasData(cv) { return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); }
+  function imgData(file) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { var w = im.naturalWidth, hh = im.naturalHeight, sc = Math.min(1, 3000 / Math.max(w, hh)), cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(hh * sc); var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(canvasData(cv)); };
+      im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('image')); }; im.src = u;
+    });
+  }
+  function scanTexts(file) {
+    return loadZx().then(function (Z) {
+      function grab(r, out) { (r || []).forEach(function (x) { if (x.text && out.indexOf(x.text) < 0) out.push(x.text); }); }
+      if (/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '')) {
+        return file.arrayBuffer().then(function (buf) { return loadPdfJs().then(function (lib) { return lib.getDocument({ data: buf }).promise; }); }).then(function (pdf) {
+          var n = Math.min(pdf.numPages, 6), texts = [], chain = Promise.resolve();
+          for (var i = 1; i <= n; i++) (function (pn) {
+            chain = chain.then(function () { return pdf.getPage(pn).then(function (pg) {
+              var v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(4, 2600 / Math.max(v0.width, v0.height)) }), cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+              var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+              return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () { return Z.readBarcodes(canvasData(cv), ZXO); }).then(function (r) { grab(r, texts); });
+            }); });
+          })(i);
+          return chain.then(function () { return texts; });
+        });
+      }
+      return imgData(file).then(function (im) { return Z.readBarcodes(im, ZXO); }).then(function (r) { var t = []; grab(r, t); return t; });
+    });
+  }
+  function scanPass(file) {
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { toast('File is too big', 'Use a screenshot or PDF under 15 MB.'); return; }
+    toast('Reading boarding pass', 'Looking for the barcode\u2026');
+    scanTexts(file).then(function (texts) {
+      var segs = bcbpMerge(texts);
+      if (!segs.length) { toast(texts.length ? 'That code is not a boarding pass' : 'No barcode found', texts.length ? 'Try the barcode on the boarding pass itself.' : 'Try a sharper screenshot, or a photo with the whole barcode in view.'); return; }
+      var pax = []; segs.forEach(function (g) { g.pax.forEach(function (p) { if (pax.indexOf(p) < 0) pax.push(p); }); });
+      IMP = { ref: segs[0].ref || '', tickets: [], pax: pax, segs: segs, file: file, scan: true };
+      if (view !== 'add-manual' || detail) go('add-manual');
+      impRender(); var o = document.getElementById('impOut'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      toast(segs.length > 1 ? segs.length + ' flights found' : 'Boarding pass read', segs.map(function (g) { return g.no; }).join(', '));
+    }, function () { toast('Could not read the barcode', 'The scanner needs a connection the first time. Try again.'); });
+  }
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-bpscan')) { var fl = t.files && t.files[0]; t.value = ''; scanPass(fl); } });
+  function attachPassFile(list, file) {
+    list.forEach(function (f, i) {
+      var pid = 'bp' + Date.now().toString(36) + i;
+      idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () { f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); save(); }, function () {});
+    });
+  }
   var IMP = null;
   function impSegState(g) { return g.from && g.to && AP[g.from] && AP[g.to] && g.date && g.t1 && g.t2 ? 'ok' : 'live'; }
   function impRender() {
@@ -2409,14 +2574,14 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (!IMP || !IMP.segs.length) { o.innerHTML = '<div class="note" style="margin-top:8px">I could not find a flight in that text. Paste the part with the flight number, date and times, or use the form below.</div>'; return; }
     o.innerHTML = '<div style="margin-top:10px">' + IMP.segs.map(function (g, i) {
       var st = impSegState(g), line = g.from && g.to ? g.from + ' to ' + g.to : 'route to be looked up';
-      return '<label class="chkrow"><input type="checkbox" data-impsel="' + i + '" checked><span><b>' + esc(g.no) + '</b> &middot; ' + esc(line) + '<br><span class="note">' + (g.date ? g.date : 'date missing') + (g.t1 ? ' ' + g.t1 : '') + (g.t2 ? ' to ' + g.t2 : '') + (st === 'live' ? (adbKey() ? ' &middot; missing details will come from live data' : ' &middot; add your live data key in Settings, or finish in the form below') : '') + '</span></span></label>';
-    }).join('') + '<div class="note" style="margin:8px 0">' + (IMP.ref ? 'Booking reference <b>' + esc(IMP.ref) + '</b>. ' : '') + (IMP.pax.length ? 'Passengers: ' + esc(IMP.pax.join(', ')) + '. ' : '') + (IMP.tickets.length ? 'Ticket ' + esc(IMP.tickets[0]) + '.' : '') + '</div><div class="btns"><button class="btn primary sm" type="button" data-act="impadd">Add selected flights</button></div><div class="err" id="impErr" role="alert"></div></div>';
+      return '<label class="chkrow"><input type="checkbox" data-impsel="' + i + '" checked><span><b>' + esc(g.no) + '</b> &middot; ' + esc(line) + '<br><span class="note">' + (g.date ? g.date : 'date missing') + (g.t1 ? ' ' + g.t1 : '') + (g.t2 ? ' to ' + g.t2 : '') + (g.seat ? ' &middot; Seat ' + esc(g.seat) : '') + (st === 'live' ? (adbKey() ? ' &middot; missing details will come from live data' : ' &middot; add your live data key in Settings, or finish in the form below') : '') + '</span></span></label>';
+    }).join('') + '<div class="note" style="margin:8px 0">' + (IMP.ref ? 'Booking reference <b>' + esc(IMP.ref) + '</b>. ' : '') + (IMP.pax.length ? 'Passengers: ' + esc(IMP.pax.join(', ')) + '. ' : '') + (IMP.tickets.length ? 'Ticket ' + esc(IMP.tickets[0]) + '.' : '') + (IMP.file ? ' The boarding pass will be saved with the flight.' : '') + '</div><div class="btns"><button class="btn primary sm" type="button" data-act="impadd">Add selected flights</button></div><div class="err" id="impErr" role="alert"></div></div>';
   }
   function impBuild(g, trip) {
     var okSeg = impSegState(g) === 'ok';
     function fin(fl) {
-      fl.id = 'f' + (S.nextId++); fl.tracked = false; delete fl.key; fl.trip = trip || (AP[fl.to].n + ' trip'); fl.ref = IMP.ref || ''; fl.ticket = IMP.tickets[0] || ''; fl.seat = '';
-      fl.pax = IMP.pax.map(function (n) { var low = n.toLowerCase(), hit = S.travellers.filter(function (t) { return t.name.toLowerCase() === low || low.split(' ').every(function (w) { return t.name.toLowerCase().indexOf(w) >= 0; }); })[0]; return hit ? hit.name : n; });
+      fl.id = 'f' + (S.nextId++); fl.tracked = false; delete fl.key; fl.trip = trip || (AP[fl.to].n + ' trip'); fl.ref = g.ref || IMP.ref || ''; fl.ticket = IMP.tickets[0] || ''; fl.seat = g.seat || '';
+      fl.pax = (g.pax && g.pax.length ? g.pax : IMP.pax).map(function (n) { var low = n.toLowerCase(), hit = S.travellers.filter(function (t) { return t.name.toLowerCase() === low || low.split(' ').every(function (w) { return t.name.toLowerCase().indexOf(w) >= 0; }); })[0]; return hit ? hit.name : n; });
       fl.delay = 0; fl.notes = ''; return fl;
     }
     if (okSeg) {
@@ -2439,17 +2604,17 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     Promise.all(segs.map(function (g) { return impBuild(g, trip); })).then(function (fl) {
       var good = fl.filter(Boolean), bad = segs.filter(function (g, i) { return !fl[i]; });
       var tn = good.length ? AP[good[0].to].n + ' trip' : ''; good.forEach(function (f) { f.trip = tn; S.flights.push(f); });
-      if (good.length) { save(); housekeeping(); }
+      if (good.length) { save(); housekeeping(); if (IMP.file) attachPassFile(good, IMP.file); }
       if (bad.length) {
         err.textContent = (good.length ? good.length + ' added. ' : '') + 'Could not read ' + bad.map(function (g) { return g.no; }).join(', ') + '. Fill it in with the form below.';
         var g = bad[0], set = function (id, v) { var e = document.getElementById(id); if (e && v) e.value = v; };
-        set('no', g.no); set('from', g.from); set('to', g.to); set('depd', g.date); set('dept', g.t1); set('arrt', g.t2); set('ref', IMP.ref); set('ticket', IMP.tickets[0]); set('pax', IMP.pax.join(', '));
+        set('no', g.no); set('from', g.from); set('to', g.to); set('depd', g.date); set('dept', g.t1); set('arrt', g.t2); set('ref', g.ref || IMP.ref); set('ticket', IMP.tickets[0]); set('pax', (g.pax && g.pax.length ? g.pax : IMP.pax).join(', ')); set('seat', g.seat);
         if (good.length) setTimeout(function () { go('flights'); }, 1400);
       } else { go('flights'); toast(good.length > 1 ? good.length + ' flights added' : 'Flight added', good.map(function (f) { return f.no; }).join(', ')); }
     });
   }
   function importCard() {
-    return '<div class="card"><span class="label">Import from an email</span><div class="note" style="margin:0 0 4px">Paste a booking confirmation. WingMan picks out the flights, booking reference, ticket number and passengers. Nothing leaves your phone except an optional live lookup.</div><div class="f"><textarea id="impTxt" rows="4" placeholder="Paste the confirmation email here" aria-label="Booking email text"></textarea></div><div class="btns"><button class="btn sm" type="button" data-act="impread">Read booking</button></div><div id="impOut"></div></div>';
+    return '<div class="card"><span class="label">Import from an email</span><div class="note" style="margin:0 0 4px">Paste a booking confirmation. WingMan picks out the flights, booking reference, ticket number and passengers. Nothing leaves your phone except an optional live lookup.</div><div class="f"><textarea id="impTxt" rows="4" placeholder="Paste the confirmation email here" aria-label="Booking email text"></textarea></div><div class="btns"><button class="btn sm" type="button" data-act="impread">Read booking</button><label class="btn sm" style="display:inline-flex;cursor:pointer">Scan boarding pass<input type="file" accept="image/*,application/pdf" data-bpscan hidden></label></div><div id="impOut"></div></div>';
   }
 
   /* packing list */
@@ -2569,9 +2734,10 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     return '<div class="sheet-bar gut"><div class="sheet-top"><button class="btn sm" data-act="back">Back</button><span class="pill ' + s[1] + '">' + s[0] + '</span>' + tools + '</div></div><div class="sheet-scroll gut"><div class="sheet-in">' +
       '<div class="pass"><div class="pass-top"><div class="label">' + esc(f.airline || 'Flight') + ' &middot; ' + esc(f.no) + ' &middot; ' + dfy(d, a.tz) + '</div>' +
       '<div class="pass-route"><div><div class="code">' + f.from + '</div><div class="city">' + a.n + '</div></div><div class="mid">' + PLANE + '<span>' + dur(f.dep, f.arr) + '</span></div><div class="end"><div class="code">' + f.to + '</div><div class="city">' + b.n + '</div></div></div>' +
-      '<div class="times"><div><div class="label">Departs</div><div class="big">' + tf(d, a.tz) + delayTxt + '</div></div><div class="r"><div class="label">Arrives</div><div class="big">' + tf(ar, b.tz) + '</div></div></div></div>' +
+      '<div class="times"><div><div class="label">Departs</div><div class="big">' + tf(d, a.tz) + delayTxt + '</div></div><div class="r"><div class="label">Arrives</div><div class="big">' + tf(ar, b.tz) + '</div></div></div>' +
+      (f.acm ? '<div class="pass-ac"><span class="label">Aircraft</span><span>' + esc(f.acm) + '</span></div>' : '') + '</div>' +
       '<div class="perf"></div><div class="pass-bot"><div><div class="label">Terminal</div><div class="v">' + esc(tlabel(f.terminal)) + '</div></div><div><div class="label">Gate</div><div class="v hl">' + esc(f.gate || 'TBA') + '</div></div><div><div class="label">Seat</div><div class="v">' + esc(f.seat || '-') + '</div></div></div></div>' +
-      (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + liveRow(f) + '</div>' : '') +
+      (ar > Date.now() - 6 * 3600000 ? '<div class="card"><span class="label">Live status</span>' + (f.belt ? '<div class="beltrow"><span>Bags on belt</span>' + flipHtml('db' + f.id, f.belt) + '</div>' : '') + liveRow(f) + '</div>' : '') +
       accSec('djour', 'Journey', 'Check-in to arrival', '<ul class="timeline">' + tl + '</ul>', true) +
       ciCard(f) +
       connCard(f) +
@@ -2671,8 +2837,14 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function tick() {
     document.querySelectorAll('[data-clock]').forEach(function (el) { el.innerHTML = clockHtml(); });
     document.querySelectorAll('[data-cd]').forEach(function (el) {
-      var ts = +el.getAttribute('data-cd');
-      el.textContent = el.getAttribute('data-mode') === 'big' ? (ts > Date.now() ? span(ts - Date.now()) : (el.getAttribute('data-past') || 'Departed')) : rel(ts);
+      var ts = +el.getAttribute('data-cd'), fk = el.getAttribute('data-flip');
+      var tx = el.getAttribute('data-mode') === 'big' ? (ts > Date.now() ? span(ts - Date.now()) : (el.getAttribute('data-past') || 'Departed')) : rel(ts);
+      if (fk && ts > Date.now()) { if (FLIPS[fk] !== tx || !el.firstChild) el.innerHTML = flipHtml(fk, tx); }
+      else el.textContent = tx;
+    });
+    document.querySelectorAll('[data-prog]').forEach(function (el) {
+      var pr = el.getAttribute('data-prog').split('|'), a0 = +pr[0], a1 = +pr[1];
+      el.style.setProperty('--p', Math.max(0, Math.min(1, (Date.now() - a0) / (a1 - a0))).toFixed(4));
     });
   }
   setInterval(tick, 15000);
