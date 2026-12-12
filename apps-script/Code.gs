@@ -112,14 +112,55 @@ function sendPush(sub, payload) {
 function tsOf(t) { if (!t) return 0; var u = t.utc || t.scheduledTimeUtc, l = t.local, x = u ? Date.parse(u.replace(' ', 'T').replace(/Z?$/, 'Z')) : l ? Date.parse(l.replace(' ', 'T')) : 0; return isNaN(x) ? 0 : x; }
 function mvT(m) { m = m || {}; return { s: tsOf(m.scheduledTime || { utc: m.scheduledTimeUtc, local: m.scheduledTimeLocal }), r: tsOf(m.revisedTime || m.predictedTime || { utc: m.revisedTimeUtc, local: m.revisedTimeLocal }) }; }
 function hm(ts, tz) { return Utilities.formatDate(new Date(ts), tz, 'HH:mm'); }
-function fetchStatus(f, key) {
+/* Live status source. With an AEROAPI_KEY in Script Properties the alert checks use FlightAware AeroAPI (Personal tier,
+   up to US$5 of free use a month at US$0.005 per check). Without one they fall back to AeroDataBox (ADB_KEY from the app).
+   Keys live only in Script Properties, never in this code. */
+var FA_MONTH_CAP = 900; /* about US$4.50 of AeroAPI checks a month, to stay inside the free US$5 */
+var FA_TICK_CAP = 8;    /* AeroAPI Personal allows 10 result sets a minute; one tick makes at most 8 calls */
+var ICAO_AL = { QF: 'QFA', VA: 'VOZ', JQ: 'JST', SQ: 'SIA', AI: 'AIC', EK: 'UAE', QR: 'QTR', MH: 'MAS', TG: 'THA', CX: 'CPA', NZ: 'ANZ' };
+function liveSource() {
+  var p = PropertiesService.getScriptProperties(), fa = p.getProperty('AEROAPI_KEY'), adb = p.getProperty('ADB_KEY');
+  return fa ? { name: 'aeroapi', key: String(fa).trim() } : adb ? { name: 'aerodatabox', key: adb } : null;
+}
+function faMonthKey() { return 'fa:used:' + Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM'); }
+function faUsed() { return +(PropertiesService.getScriptProperties().getProperty(faMonthKey()) || 0); }
+function faIso(ts) { return new Date(ts).toISOString().replace(/\.\d{3}Z$/, 'Z'); }
+function fetchStatusFA(f, key) {
+  var props = PropertiesService.getScriptProperties(), mk = faMonthKey(), used = +(props.getProperty(mk) || 0);
+  if (used >= FA_MONTH_CAP) throw new Error('quota');
+  var no = String(f.no).replace(/\s+/g, '').toUpperCase(), m = no.match(/^([A-Z0-9]{2})(\d{1,4})$/), ident = m && ICAO_AL[m[1]] ? ICAO_AL[m[1]] + m[2] : no;
+  var now = Date.now(), start = Math.max(f.dep - 12 * 3600000, now - 9 * 86400000), end = Math.min(f.dep + 12 * 3600000, now + 47 * 3600000);
+  if (end <= start) return null;
+  var r = UrlFetchApp.fetch('https://aeroapi.flightaware.com/aeroapi/flights/' + encodeURIComponent(ident) + '?ident_type=designator&max_pages=1&start=' + encodeURIComponent(faIso(start)) + '&end=' + encodeURIComponent(faIso(end)), { muteHttpExceptions: true, headers: { 'x-apikey': key, Accept: 'application/json' } });
+  props.setProperty(mk, String(used + 1));
+  var code = r.getResponseCode();
+  if (code === 429) throw new Error('quota');
+  if (code !== 200) return null;
+  var j = JSON.parse(r.getContentText()), list = (j && j.flights) || [];
+  var x = list.filter(function (q) { return q.origin && String(q.origin.code_iata || '').toUpperCase() === f.from; })
+    .sort(function (a, b) { return Math.abs(Date.parse(a.scheduled_out || a.scheduled_off || 0) - f.dep) - Math.abs(Date.parse(b.scheduled_out || b.scheduled_off || 0) - f.dep); })[0];
+  if (!x) return null;
+  var st = String(x.status || '');
+  return {
+    delay: x.departure_delay != null ? Math.round(x.departure_delay / 60) : 0,
+    adelay: x.arrival_delay != null ? Math.round(x.arrival_delay / 60) : null,
+    gate: x.gate_origin || '', terminal: x.terminal_origin || '',
+    agate: x.gate_destination || '', aterm: x.terminal_destination || '',
+    belt: x.baggage_claim ? String(x.baggage_claim).slice(0, 8) : '',
+    cancelled: /cancel/i.test(st), status: st.slice(0, 40), acm: x.aircraft_type ? String(x.aircraft_type).slice(0, 12) : ''
+  };
+}
+function fetchStatus(f, src) {
+  return src.name === 'aeroapi' ? fetchStatusFA(f, src.key) : fetchStatusADB(f, src.key);
+}
+function fetchStatusADB(f, key) {
   var date = Utilities.formatDate(new Date(f.dep), f.tz || 'UTC', 'yyyy-MM-dd');
   var r = UrlFetchApp.fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(f.no) + '/' + date + '?withAircraftImage=false&withLocation=false', { muteHttpExceptions: true, headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
   if (r.getResponseCode() === 429) throw new Error('quota');
   if (r.getResponseCode() !== 200) return null;
   var j = JSON.parse(r.getContentText()), x = (Array.isArray(j) ? j : []).filter(function (q) { return q.departure && q.departure.airport && String(q.departure.airport.iata).toUpperCase() === f.from; })[0];
   if (!x) return null; var d = x.departure, dt = mvT(d), st = x.status || '', a = x.arrival || {};
-  return { delay: dt.s && dt.r ? Math.round((dt.r - dt.s) / 60000) : 0, gate: d.gate || '', terminal: d.terminal || '', cancelled: /cancel/i.test(st), belt: a.baggageBelt ? String(a.baggageBelt).slice(0, 8) : '', aterm: a.terminal || '' };
+  return { delay: dt.s && dt.r ? Math.round((dt.r - dt.s) / 60000) : 0, gate: d.gate || '', terminal: d.terminal || '', cancelled: /cancel/i.test(st), belt: a.baggageBelt ? String(a.baggageBelt).slice(0, 8) : '', aterm: a.terminal || '', agate: a.gate || '', status: String(st).slice(0, 40) };
 }
 function changes(f, old, nw) {
   var out = [], eff = f.dep + nw.delay * 60000;
@@ -139,14 +180,26 @@ function reminders(f, st, set, now) {
   if (set.boarding !== false && due(eff - 40 * M)) out.push({ k: 'bd' + f.dep, title: 'Boarding soon for ' + f.no, body: 'Departs ' + hm(eff, f.tz) + (f.gate ? ' from gate ' + f.gate : '') + '.' });
   return out;
 }
-function runDevice(rec, now) {
-  rec.st = rec.st || {}; rec.sent = rec.sent || {}; var pushes = [], key = PropertiesService.getScriptProperties().getProperty('ADB_KEY');
+function runDevice(rec, now, ctx) {
+  ctx = ctx || { cache: {}, calls: 0, src: liveSource() };
+  rec.st = rec.st || {}; rec.sent = rec.sent || {}; var pushes = [], src = ctx.src, key = !!src;
   (rec.flights || []).forEach(function (f) {
     var st = rec.st[f.id] = rec.st[f.id] || { delay: f.delay || 0, gate: f.gate || '', terminal: f.terminal || '', cancelled: !!f.cancelled, chk: 0 };
     var win = f.dep - now, gap = now >= f.dep - 3 * 3600000 ? 19 * 60000 : win < 48 * 3600000 ? 59 * 60000 : Infinity, mine = [];
     if (key && win < 48 * 3600000 && now < f.arr + 3 * 3600000 && now - st.chk >= gap) {
-      st.chk = now;
-      try { var nw = fetchStatus(f, key); if (nw) { mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; st.belt = nw.belt || st.belt || ''; } } catch (e) {}
+      /* One check per flight per tick, shared by every phone that watches it (for example yours and your wife's). */
+      var ck = String(f.no).replace(/\s+/g, '').toUpperCase() + '|' + f.from + '|' + f.dep, nw = ctx.cache[ck];
+      if (nw === undefined && !ctx.quota && !(src.name === 'aeroapi' && ctx.calls >= FA_TICK_CAP)) {
+        ctx.calls++;
+        try { nw = ctx.cache[ck] = fetchStatus(f, src); } catch (e) { nw = null; if (/quota/.test(e.message)) ctx.quota = true; }
+      }
+      if (nw !== undefined) {
+        st.chk = now;
+        if (nw) {
+          mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; st.belt = nw.belt || st.belt || '';
+          st.aterm = nw.aterm || st.aterm || ''; st.agate = nw.agate || st.agate || ''; st.adelay = nw.adelay != null ? nw.adelay : st.adelay; st.status = nw.status || st.status || ''; st.acm = nw.acm || st.acm || ''; st.ok = now; st.src = src.name;
+        }
+      }
     }
     mine = mine.concat(reminders(f, st, rec.settings || {}, now)); mine.forEach(function (c) { c.fid = f.id; pushes.push(c); });
   });
@@ -333,6 +386,12 @@ function doPost(e) {
       props.setProperty(k, JSON.stringify({ tks: tks, shareTok: /^[A-Za-z0-9]{20,40}$/.test(String(b.shareTok || '')) ? String(b.shareTok) : '', sub: sub, flights: flights, passports: pps, settings: b.settings || {}, st: st, sent: (rec && rec.sent) || {}, pp: (rec && rec.pp) || {} }));
       return out({ ok: true, flights: flights.length });
     }
+    if (b.action === '/status') {
+      /* Lets the app show what the alert checks found, so the phone does not spend its own flight data allowance on the same flights. */
+      if (!rec) return out({ error: 'not registered' });
+      var src = liveSource();
+      return out({ ok: true, live: !!src, src: src ? src.name : '', used: src && src.name === 'aeroapi' ? faUsed() : null, cap: src && src.name === 'aeroapi' ? FA_MONTH_CAP : null, st: rec.st || {} });
+    }
     if (b.action === '/test') {
       if (!rec) return out({ error: 'not registered' });
       var r = sendPush(rec.sub, { title: 'WingMan alerts are on', body: 'You will get delay, gate and reminder alerts here.', tag: 'test', url: '#alerts' });
@@ -342,11 +401,16 @@ function doPost(e) {
   } finally { lock.releaseLock(); }
 }
 function tick() {
-  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), now = Date.now();
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), now = Date.now(), ctx = { cache: {}, calls: 0, src: liveSource() };
   Object.keys(all).filter(function (k) { return k.indexOf('dev:') === 0; }).forEach(function (k) {
-    var rec = JSON.parse(all[k]), gone = runDevice(rec, now);
+    var rec = JSON.parse(all[k]), gone = runDevice(rec, now, ctx);
     if (gone) props.deleteProperty(k); else props.setProperty(k, JSON.stringify(rec));
   });
+}
+/* Run from the editor to see this month's FlightAware AeroAPI checks. */
+function showFlightAwareUsage() {
+  var src = liveSource();
+  Logger.log(!src ? 'No live flight data key yet. Add AEROAPI_KEY in Project Settings > Script Properties.' : src.name !== 'aeroapi' ? 'Using AeroDataBox (no AEROAPI_KEY set).' : 'FlightAware checks this month: ' + faUsed() + ' of ' + FA_MONTH_CAP + ' (about US$' + (faUsed() * 0.005).toFixed(2) + ').');
 }
 /* Run once from the editor: creates the 10-minute trigger and the push keys. */
 function setup() {

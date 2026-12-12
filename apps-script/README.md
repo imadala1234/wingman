@@ -22,3 +22,14 @@ Browser Google sign-ins expire after about an hour. The bridge avoids them: the 
 ## Family view
 
 After updating Code.gs and deploying a New version, open WingMan > Settings > Family view > Start sharing. The link is the web app URL plus a private token. Anyone with the link sees your upcoming flights, live (the 10-minute trigger keeps delay and gate current even when the app is closed). Stop sharing deletes the token.
+
+## FlightAware live data for alerts (optional, recommended)
+
+With a FlightAware AeroAPI key, the 10-minute alert checks use FlightAware instead of the AeroDataBox key from the app. FlightAware's Personal plan includes up to US$5 of free use a month, and each check costs US$0.005, so about 1,000 checks. A trip of four flights uses about 350. The script stops at 900 checks a month to stay inside the free amount. The app keeps using AeroDataBox for search, airport boards and boarding passes, and stops checking flights itself while the alert server is watching them (it still checks every 30 minutes in the air for the map).
+
+1. Replace Code.gs with the latest version and save.
+2. Project Settings (gear icon on the left) > Script Properties > **Add script property**. Property: `AEROAPI_KEY`. Value: your AeroAPI key. **Save script properties**.
+3. Deploy > Manage deployments > Edit (pencil) > Version: **New version** > Deploy. The web app URL stays the same.
+4. Optional: pick **showFlightAwareUsage** in the function dropdown and click **Run** to see this month's checks.
+
+To go back to AeroDataBox, delete the `AEROAPI_KEY` property.
