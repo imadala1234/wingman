@@ -686,6 +686,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 @keyframes ftflip { 0% { transform: rotateX(-92deg); opacity: .15; } 60% { transform: rotateX(14deg); opacity: 1; } 100% { transform: rotateX(0); } }
 .flip .fu { font-size: .52em; margin: 0 .16em 0 .06em; opacity: .85; }
 .flip .fsp { width: .2em; }
+.flip .fc { font-size: 1em; font-weight: 700; line-height: 1; margin: 0 .03em; align-self: center; transform: translateY(-.04em); }
 .hero-count .flip { font-size: 28px; }
 .hero-count.sm .flip { font-size: 18px; }
 .hero-meta b .flip { font-size: 18px; }
@@ -1218,6 +1219,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     for (var i = 0; i < t.length; i++) {
       var c = t.charAt(i), ch = old == null || old.length !== t.length || old.charAt(i) !== c;
       if (c === ' ') { h += '<span class="fsp"></span>'; continue; }
+      if (c === ':') { h += '<span class="fc">:</span>'; continue; }
       if (/[0-9A-Z\-]/.test(c)) { h += '<span class="ft' + (ch && !RMO ? ' go' : '') + '" style="animation-delay:' + (k * 45) + 'ms">' + esc(c) + '</span>'; if (ch) k++; }
       else h += '<span class="fu">' + esc(c) + '</span>';
     }
