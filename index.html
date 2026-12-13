@@ -697,6 +697,15 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 .beltv { color: var(--accent-text); font-weight: 600; }
 .pass-ac { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 10px; font-size: 14px; }
 .pass-ac span:last-child { font-weight: 600; text-align: right; }
+/* header clock and the Next flight card's time and date, in the same tiles as the countdown */
+.pagehead .hclock { gap: 5px; font-family: var(--f-display); font-size: 17px; font-weight: 700; }
+.pagehead .hclock .flip .ft { color: #FFD25C; background: linear-gradient(180deg, #2B3667 0, #1F2853 49%, rgba(0,0,0,.6) 49%, rgba(0,0,0,.6) 52%, #19213F 52%, #232C58 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 2px 4px rgba(20,30,70,.25); }
+.pagehead .hclock .flip .fu { color: var(--ink); }
+.hero-meta .when { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-family: var(--f-display); font-weight: 700; color: var(--accent-hero, #F2B33D); }
+.hero-meta .when .flip { font-size: 20px; }
+.hero-meta .when .wd { display: inline-flex; gap: 4px; }
+.hero-meta .when .wd .flip { font-size: 14px; }
+.hero-meta .whenrow { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .flip .ft.go { animation: none; } }
 /* ---- moving plane on the Next flight card ---- */
 .hero-route.fly { flex: 1; min-width: 0; }
@@ -1136,7 +1145,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   var IC_X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   function clockHtml() {
     var d = Date.now(), f = function (opt) { return new Intl.DateTimeFormat('en-AU', Object.assign({ timeZone: MY_TZ }, opt)).format(d); };
-    return '<span>' + f({ weekday: 'short' }) + '</span><span>' + f({ day: 'numeric', month: 'short' }) + '</span><span>' + tf(d, MY_TZ) + '</span>';
+    return flipHtml('hcw', f({ weekday: 'short' }).toUpperCase()) + flipHtml('hcd', f({ day: 'numeric' })) + flipHtml('hcm', f({ month: 'short' }).toUpperCase()) + flipHtml('hct', tf(d, MY_TZ));
   }
   function head(title, o) {
     o = o || {};
@@ -1211,6 +1220,11 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     }
     FLIPS[key] = t; return '<span class="flip" aria-label="' + esc(t) + '">' + h + '</span>';
   }
+  /* a time with its day and date as tiles, for the Next flight card */
+  function whenTiles(key, ts, tz) {
+    var f = function (opt) { return new Intl.DateTimeFormat('en-AU', Object.assign({ timeZone: tz }, opt)).format(ts).toUpperCase(); };
+    return '<span class="when" aria-label="' + esc(tf(ts, tz) + ' ' + df(ts, tz)) + '">' + flipHtml(key + 't', tf(ts, tz)) + '<span class="wd">' + flipHtml(key + 'w', f({ weekday: 'short' })) + flipHtml(key + 'd', f({ day: 'numeric' })) + flipHtml(key + 'm', f({ month: 'short' })) + '</span></span>';
+  }
   /* the Next flight card's sky follows the time of day where you're landing */
   function skyOf(f) {
     var b = AP[f.to]; if (!b) return 'night';
@@ -1225,13 +1239,13 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       var a = AP[n.from], b = AP[n.to], s = status(n), d = effDep(n), ar = effArr(n), air = now > d && now < ar, done = now >= ar, r2, meta;
       if (air) {
         r2 = '<div class="hero-route fly" data-prog="' + d + '|' + ar + '" style="--p:' + Math.max(0, Math.min(1, (now - d) / (ar - d))).toFixed(4) + '"><span class="code">' + n.from + '</span><span class="line"><i></i>' + PLANE + '</span><span class="code">' + n.to + '</span></div>';
-        meta = '<span>Lands in <b class="hero-count sm" data-cd="' + ar + '" data-mode="big" data-past="Landed" data-flip="cd' + n.id + '"></b></span><span><b>' + tf(ar, b.tz) + '</b> ' + df(ar, b.tz) + (n.aterm ? ' &middot; ' + esc(tlabel(n.aterm)) : '') + '</span>';
+        meta = '<span>Lands in <b class="hero-count sm" data-cd="' + ar + '" data-mode="big" data-past="Landed" data-flip="cd' + n.id + '"></b></span><span class="whenrow">' + whenTiles('ha' + n.id, ar, b.tz) + (n.aterm ? ' &middot; ' + esc(tlabel(n.aterm)) : '') + '</span>';
       } else if (done) {
         r2 = '<div class="hero-route"><span class="code">' + n.from + '</span><span class="line">' + PLANE + '</span><span class="code">' + n.to + '</span></div>' + (n.belt ? '<div class="hero-belt"><span class="lbl">Belt</span><span class="hero-count">' + flipHtml('hb' + n.id, n.belt) + '</span></div>' : '');
         meta = '<span>Landed <b>' + tf(ar, b.tz) + '</b> ' + df(ar, b.tz) + '</span><span>' + (n.belt ? 'Bags on belt <b>' + esc(n.belt) + '</b>' : 'Belt <b>not published yet</b>') + (n.aterm ? ' &middot; ' + esc(tlabel(n.aterm)) : '') + '</span>';
       } else {
         r2 = '<div class="hero-route"><span class="code">' + n.from + '</span><span class="line">' + PLANE + '</span><span class="code">' + n.to + '</span></div><div class="hero-count" data-cd="' + d + '" data-mode="big" data-flip="cd' + n.id + '"></div>';
-        meta = '<span><b>' + tf(d, a.tz) + '</b> ' + df(d, a.tz) + '</span><span><b>' + esc(tlabel(n.terminal)) + '</b> &middot; Gate <b>' + flipHtml('hg' + n.id, n.gate || 'TBA') + '</b></span>';
+        meta = '<span class="whenrow">' + whenTiles('hd' + n.id, d, a.tz) + '</span><span><b>' + esc(tlabel(n.terminal)) + '</b> &middot; Gate <b>' + flipHtml('hg' + n.id, n.gate || 'TBA') + '</b></span>';
       }
       h += '<section class="hero sky-' + skyOf(n) + '" aria-label="' + (air ? 'Flight in the air' : done ? 'Flight just landed' : 'Next flight') + '">' +
         '<div class="r1"><span class="label" style="display:flex;align-items:center">' + abadge(n) + (air ? esc(n.no) + ' to ' + esc(b.n) : done ? esc(n.no) + ' in ' + esc(b.n) : 'Next flight &middot; ' + esc(n.no)) + '</span><span class="pill ' + s[1] + '">' + s[0] + '</span></div>' +
