@@ -698,15 +698,16 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 .pass-ac { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 10px; font-size: 14px; }
 .pass-ac span:last-child { font-weight: 600; text-align: right; }
 /* header clock and the Next flight card's time and date, in the same tiles as the countdown */
-.pagehead .hclock { gap: 5px; font-family: var(--f-display); font-size: 17px; font-weight: 700; }
+.pagehead .hclock { gap: 4px; font-family: var(--f-display); font-size: 21px; font-weight: 700; }
+@media (max-width: 370px) { .pagehead .hclock { font-size: 18px; } }
 .pagehead .hclock .flip .ft { color: var(--ink); background: linear-gradient(180deg, rgba(255,255,255,.55) 0, rgba(255,255,255,.28) 49%, color-mix(in srgb, var(--ink) 22%, transparent) 49%, color-mix(in srgb, var(--ink) 22%, transparent) 52%, rgba(255,255,255,.18) 52%, rgba(255,255,255,.34) 100%); -webkit-backdrop-filter: blur(8px) saturate(1.4); backdrop-filter: blur(8px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7), inset 0 1px 0 rgba(255,255,255,.9), 0 2px 6px rgba(20,40,90,.12); }
 .pagehead .hclock .flip .fu { color: var(--ink); }
 :root[data-theme="dark"] .pagehead .hclock .flip .ft { background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,.07) 49%, rgba(0,0,0,.4) 49%, rgba(0,0,0,.4) 52%, rgba(255,255,255,.04) 52%, rgba(255,255,255,.1) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), 0 2px 6px rgba(0,0,0,.3); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pagehead .hclock .flip .ft { background: linear-gradient(180deg, rgba(255,255,255,.16) 0, rgba(255,255,255,.07) 49%, rgba(0,0,0,.4) 49%, rgba(0,0,0,.4) 52%, rgba(255,255,255,.04) 52%, rgba(255,255,255,.1) 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), 0 2px 6px rgba(0,0,0,.3); } }
-.hero-meta .when { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-family: var(--f-display); font-weight: 700; color: var(--accent-hero, #F2B33D); }
-.hero-meta .when .flip { font-size: 20px; }
-.hero-meta .when .wd { display: inline-flex; gap: 4px; }
-.hero-meta .when .wd .flip { font-size: 14px; }
+.hero-meta .when { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; white-space: nowrap; font-family: var(--f-display); font-weight: 700; color: var(--accent-hero, #F2B33D); }
+.hero-meta .when .flip { font-size: 28px; }
+.hero-meta .when .wd { display: inline-flex; gap: 5px; }
+.hero-meta .when .wd .flip { font-size: 20px; }
 .hero-meta .whenrow { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .flip .ft.go { animation: none; } }
 /* ---- moving plane on the Next flight card ---- */
