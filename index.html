@@ -31,6 +31,31 @@
 @keyframes spFade{from{opacity:0}to{opacity:1}}
 @keyframes spFly{0%{offset-distance:0%;opacity:0}12%{opacity:1}88%{opacity:1}100%{offset-distance:100%;opacity:0}}
 @media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important}}
+
+/* Traveller: trip wallet and trip checklist */
+.seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.seg.five .seg-b { padding: 8px 2px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 389px) { .seg.five .seg-b { font-size: 12px; } }
+.wtot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.wtot .n { font-family: var(--f-display); font-weight: 700; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.wtot .a { font-family: var(--f-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.wform { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
+.wform.one { grid-template-columns: minmax(0, 1fr) auto; }
+.wform.rate { grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; }
+.wform input { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 40px; width: 100%; min-width: 0; color: var(--ink); }
+.wform .btn { min-height: 40px; }
+.wcats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.wcats::-webkit-scrollbar { display: none; }
+.wcat { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 11px; font-size: 13px; min-height: 32px; }
+.wcat[aria-checked="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
+.wday { display: flex; justify-content: space-between; gap: 8px; padding: 4px 2px 0; }
+.wrow .r { text-align: right; flex: none; }
+.wrow .r b { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; }
+.wbar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.wbar i { display: block; height: 100%; background: var(--accent); }
+.ckseg .seg-b { font-size: 13px; padding: 6px 2px; min-height: 34px; }
+.ckseg .seg-b small { font-family: var(--f-mono); font-size: 11px; color: var(--muted); margin-left: 3px; }
 </style>
 <title>WingMan</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -1133,6 +1158,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   var FAB_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="square" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>';
   var FAB_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15.2 15.2 20 20"/></svg>';
   var FABL = { live: 'Search flights to track', traveller: 'Add traveller or passport' };
+  function fabOn() { return FABV.indexOf(view) >= 0 && !(view === 'traveller' && (tsub === 'wallet' || tsub === 'checklist')); }
   function fabTarget() { return view === 'live' ? 'search' : view === 'traveller' ? 'add-traveller' : 'add'; }
   var TABS = [['home', 'Home'], ['flights', 'My Flights'], ['live', 'Live Status'], ['traveller', 'Traveller'], ['settings', 'Settings']];
   function tabs() {
@@ -1140,7 +1166,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     TABS.forEach(function (t) { h += '<button class="tab" data-go="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' + IC[t[0]] + '<span>' + t[1] + '</span></button>'; });
     document.getElementById('tabs').innerHTML = h;
     var fab = document.getElementById('fab');
-    fab.hidden = FABV.indexOf(view) < 0;
+    fab.hidden = !fabOn();
     fab.innerHTML = view === 'live' ? FAB_SEARCH : FAB_PLUS;
     fab.setAttribute('aria-label', FABL[view] || 'Add flight');
   }
@@ -1196,6 +1222,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     passport: '<svg viewBox="0 0 160 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="48" y="8" width="64" height="86" rx="8" fill="color-mix(in srgb, var(--accent) 14%, transparent)" stroke="var(--accent)"/><circle cx="80" cy="44" r="17"/><path d="M63 44h34M80 27c-9 9-9 25 0 34M80 27c9 9 9 25 0 34"/><path d="M62 74h36M68 82h24" opacity=".6"/></svg>',
     map: '<svg viewBox="0 0 160 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 22l42-10 48 12 42-10v64l-42 10-48-12-42 10z" opacity=".55"/><path d="M56 12v64M104 24v64" opacity=".35"/><path d="M80 24c-8 0-14 6-14 14 0 11 14 26 14 26s14-15 14-26c0-8-6-14-14-14z" stroke="var(--accent)" fill="color-mix(in srgb, var(--accent) 22%, transparent)"/><circle cx="80" cy="38" r="5" stroke="var(--accent)"/></svg>'
   };
+  EART.wallet = '<svg viewBox="0 0 160 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M50 26l44-14 8 14" opacity=".55"/><rect x="40" y="26" width="80" height="60" rx="9" fill="color-mix(in srgb, var(--accent) 14%, transparent)" stroke="var(--accent)"/><rect x="92" y="46" width="28" height="20" rx="5"/><circle cx="103" cy="56" r="3" stroke="var(--accent)"/></svg>';
+  EART.list = '<svg viewBox="0 0 160 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="50" y="8" width="60" height="86" rx="8" fill="color-mix(in srgb, var(--accent) 14%, transparent)" stroke="var(--accent)"/><path d="M62 30l5 5 9-10M62 52l5 5 9-10" stroke="var(--accent)"/><path d="M84 32h14M84 54h14M64 76h34" opacity=".6"/></svg>';
   function emptyCard(kind, title, text) { return '<div class="eart">' + EART[kind] + '<div class="t" style="font-weight:600;font-size:16px">' + title + '</div><div class="note" style="margin:0;max-width:280px">' + text + '</div></div>'; }
   function legHtml(f) {
     var s = status(f), a = AP[f.from], b = AP[f.to];
@@ -1687,8 +1715,88 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function travellerView() {
     var att = S.passports.some(needsAttention);
-    return head('Traveller') + segThree('Traveller sections', 'tsub', [['journey', 'My Journey'], ['passports', 'Passports'], ['tickets', 'Tickets']], tsub, att ? 'passports' : '') + (tsub === 'passports' ? passportsBody() : tsub === 'tickets' ? ticketsBody() : journeyBody());
+    var seg = segThree('Traveller sections', 'tsub', [['journey', 'Journey'], ['passports', 'Passports'], ['tickets', 'Tickets'], ['wallet', 'Wallet'], ['checklist', 'Checklist']], tsub, att ? 'passports' : '').replace('class="seg"', 'class="seg five"');
+    return head('Traveller') + seg + (tsub === 'passports' ? passportsBody() : tsub === 'tickets' ? ticketsBody() : tsub === 'wallet' ? stick(walletTop()) + walletBody() : tsub === 'checklist' ? stick(checklistTop()) + checklistBody() : journeyBody());
   }
+
+  /* ---------- trip wallet: spending in rupees, shown in Australian dollars; kept on the phone, synced with the rest of WingMan ---------- */
+  var TSUBS = ['journey', 'passports', 'tickets', 'wallet', 'checklist'];
+  var WCUR = ['INR', '\u20B9'], WCATS = ['Food', 'Travel', 'Shopping', 'Gifts', 'Stay', 'Other'];
+  var wDraft = { amt: '', note: '', cat: 'Food' }, wRateEdit = false;
+  var XSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function wal() { if (!S.wallet || !Array.isArray(S.wallet.items)) S.wallet = { items: [], rate: (S.wallet && S.wallet.rate) || 0 }; return S.wallet; }
+  function wLive() { fxFetch(); var r = FX && FX.r && FX.r[WCUR[0]]; return r > 0 ? r : 0; }
+  function wRate() { var w = wal(); return w.rate > 0 ? w.rate : wLive(); }
+  function inrFmt(v) { return WCUR[1] + (Math.round(v * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function audFmt(v) { return 'A$' + v.toLocaleString('en-AU', { minimumFractionDigits: v >= 1000 ? 0 : 2, maximumFractionDigits: v >= 1000 ? 0 : 2 }); }
+  function walletTop() {
+    var w = wal(), r = wRate(), tot = 0, live = !(w.rate > 0); w.items.forEach(function (i) { tot += i.inr; });
+    var h = '<div class="card tight">';
+    h += '<div class="wtot"><div><span class="label">Trip spend</span><div class="n">' + inrFmt(tot) + '</div></div>' + (r ? '<div class="a">&asymp; ' + audFmt(tot / r) + '</div>' : '') + '</div>';
+    if (wRateEdit) h += '<form class="wform rate" id="wRateForm" autocomplete="off"><span class="wline">A$1 = ' + WCUR[1] + '</span><input id="wRateIn" inputmode="decimal" enterkeyhint="done" value="' + (r ? r.toFixed(2) : '') + '" aria-label="Rupees for one Australian dollar"><button class="btn sm primary" type="submit">Save</button>' + (w.rate > 0 && wLive() ? '<button class="btn sm" type="button" data-wlive="1">Use live</button>' : '<button class="btn sm" type="button" data-wrate="0">Cancel</button>') + '</form>';
+    else h += '<div class="wline"><span>' + w.items.length + (w.items.length === 1 ? ' entry' : ' entries') + ' &middot; ' + (r ? 'A$1 = ' + WCUR[1] + r.toFixed(2) + ' &middot; ' + (live ? 'live rate, ' + (Date.now() - FX.at < 90000 ? 'just now' : rel(FX.at)) : 'your rate') : 'no rate yet') + '</span><button class="linkbtn" type="button" data-wrate="1">' + (r ? 'Change rate' : 'Set rate') + '</button></div>';
+    h += '<form class="wform" id="wForm" autocomplete="off"><input id="wAmt" inputmode="decimal" enterkeyhint="next" placeholder="' + WCUR[1] + ' amount" aria-label="Amount in rupees" value="' + esc(wDraft.amt) + '"><input id="wNote" enterkeyhint="done" maxlength="80" placeholder="What for" aria-label="What for" value="' + esc(wDraft.note) + '"><button class="btn sm primary" type="submit">Add</button></form>';
+    h += '<div class="wcats" role="radiogroup" aria-label="Category">' + WCATS.map(function (c) { return '<button type="button" class="wcat" role="radio" aria-checked="' + (wDraft.cat === c) + '" data-wcat="' + c + '">' + c + '</button>'; }).join('') + '</div>';
+    if (!r) h += '<div class="wline">Australian dollars show once there is a rate. The live rate loads when the phone is online, or tap Set rate.</div>';
+    return h + '</div>';
+  }
+  function walletBody() {
+    var w = wal(), r = wRate(), items = w.items.slice().sort(function (a, b) { return b.at - a.at; });
+    if (!items.length) return '<section class="section"><div class="card">' + emptyCard('wallet', 'No spending yet', 'Type what you spent in rupees and what it was for, then tap Add. Entries stay on this phone and work offline.') + '</div></section>';
+    var days = [], cur = null, dF = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }), tF = new Intl.DateTimeFormat('en-AU', { hour: 'numeric', minute: '2-digit' });
+    items.forEach(function (i) { var k = new Date(i.at).toDateString(); if (!cur || cur.k !== k) { cur = { k: k, at: i.at, l: [], t: 0 }; days.push(cur); } cur.l.push(i); cur.t += i.inr; });
+    return '<section class="section">' + days.map(function (d) {
+      return '<div class="wday"><span class="label">' + esc(dF.format(d.at)) + '</span><span class="label">' + inrFmt(d.t) + (r ? ' &middot; ' + audFmt(d.t / r) : '') + '</span></div><div class="card tight">' + d.l.map(function (i) {
+        return '<div class="row wrow"><div style="flex:1"><div class="t">' + esc(i.note || i.cat) + '</div><div class="d">' + (i.note ? esc(i.cat) + ' &middot; ' : '') + esc(tF.format(i.at)) + '</div></div><div class="r"><b>' + inrFmt(i.inr) + '</b>' + (r ? '<div class="d">' + audFmt(i.inr / r) + '</div>' : '') + '</div><button class="ibtn sm" type="button" data-wdel="' + esc(i.id) + '" aria-label="Delete ' + esc(i.note || i.cat) + '">' + XSVG + '</button></div>';
+      }).join('') + '</div>';
+    }).join('') + '</section>';
+  }
+  function wAdd() {
+    var a = parseFloat(String(wDraft.amt).replace(/[^0-9.]/g, ''));
+    if (!(a > 0)) { toast('Add an amount', 'Type what you spent in rupees.'); var x = document.getElementById('wAmt'); if (x) x.focus(); return; }
+    wal().items.push({ id: 'w' + (S.nextId++), inr: Math.round(a * 100) / 100, note: wDraft.note.trim().slice(0, 80), cat: wDraft.cat, at: Date.now() });
+    wDraft.amt = ''; wDraft.note = ''; save(); render(); var y = document.getElementById('wAmt'); if (y) y.focus();
+  }
+  function wRateSave() {
+    var i = document.getElementById('wRateIn'), v = parseFloat(String(i ? i.value : '').replace(/[^0-9.]/g, ''));
+    if (!(v > 0 && v < 100000)) { toast('Check the rate', 'Type how many rupees one Australian dollar buys.'); return; }
+    wal().rate = Math.round(v * 10000) / 10000; wRateEdit = false; save(); render(); toast('Rate saved', 'A$1 = ' + WCUR[1] + v.toFixed(2));
+  }
+
+  /* ---------- trip checklist: packing, gifts and documents ---------- */
+  var CKG = [['pack', 'Packing'], ['gift', 'Gifts'], ['doc', 'Documents']], ckSub = 'pack', ckDraft = '';
+  var CKE = { pack: 'Add what you need to pack, then tick each item as it goes in the bag.', gift: 'Add the gifts to bring and who they are for, then tick each one as you pack it.', doc: 'Add the documents to carry, like passports, visas, tickets and insurance, then tick them off.' };
+  function ckl() { if (!S.checklist || !Array.isArray(S.checklist.items)) S.checklist = { items: [] }; return S.checklist; }
+  function ckGroup() { return CKG.filter(function (x) { return x[0] === ckSub; })[0] || CKG[0]; }
+  function checklistTop() {
+    var it = ckl().items, done = it.filter(function (i) { return i.d; }).length, g = ckGroup();
+    var h = '<div class="card tight"><div class="wline"><span><span class="label">Trip checklist</span></span><span>' + (it.length ? done + ' of ' + it.length + ' ticked' : 'Nothing added yet') + '</span></div>' + (it.length ? '<div class="wbar"><i style="width:' + Math.round(done / it.length * 100) + '%"></i></div>' : '');
+    h += '<div class="seg ckseg" role="tablist" aria-label="Checklist groups">' + CKG.map(function (x) {
+      var l = it.filter(function (i) { return i.g === x[0]; }), dn = l.filter(function (i) { return i.d; }).length;
+      return '<button type="button" class="seg-b" role="tab" aria-selected="' + (ckSub === x[0]) + '" data-cksub="' + x[0] + '">' + x[1] + (l.length ? '<small>' + dn + '/' + l.length + '</small>' : '') + '</button>';
+    }).join('') + '</div>';
+    h += '<form class="wform one" id="ckForm" autocomplete="off"><input id="ckNew" enterkeyhint="done" maxlength="100" placeholder="Add to ' + g[1] + '" aria-label="Add to ' + g[1] + '" value="' + esc(ckDraft) + '"><button class="btn sm primary" type="submit">Add</button></form>';
+    return h + '</div>';
+  }
+  function checklistBody() {
+    var g = ckGroup(), l = ckl().items.filter(function (i) { return i.g === g[0]; });
+    if (!l.length) return '<section class="section"><div class="card">' + emptyCard('list', 'Nothing in ' + g[1] + ' yet', CKE[g[0]]) + '</div></section>';
+    l = l.filter(function (i) { return !i.d; }).concat(l.filter(function (i) { return i.d; }));
+    return '<section class="section"><div class="card tight">' + l.map(function (i) {
+      return '<div class="row pk"><label class="chkrow" style="flex:1;min-width:0"><input type="checkbox" data-ck="' + esc(i.id) + '"' + (i.d ? ' checked' : '') + '><span' + (i.d ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>' + esc(i.t) + '</span></label><button class="ibtn sm" type="button" data-ckdel="' + esc(i.id) + '" aria-label="Remove ' + esc(i.t) + '">' + XSVG + '</button></div>';
+    }).join('') + '</div></section>';
+  }
+  function ckAdd() {
+    var t = ckDraft.trim().slice(0, 100); if (!t) { var x = document.getElementById('ckNew'); if (x) x.focus(); return; }
+    ckl().items.push({ id: 'c' + (S.nextId++), g: ckSub, t: t, d: false }); ckDraft = ''; save(); render(); var y = document.getElementById('ckNew'); if (y) y.focus();
+  }
+  document.addEventListener('submit', function (e) {
+    var id = e.target && e.target.id;
+    if (id === 'wForm') { e.preventDefault(); wAdd(); }
+    else if (id === 'wRateForm') { e.preventDefault(); wRateSave(); }
+    else if (id === 'ckForm') { e.preventDefault(); ckAdd(); }
+  });
+  document.addEventListener('input', function (e) { var t = e.target; if (!t) return; if (t.id === 'wAmt') wDraft.amt = t.value; else if (t.id === 'wNote') wDraft.note = t.value; else if (t.id === 'ckNew') ckDraft = t.value; });
 
   /* ---------- live status and weather (live forecast) ---------- */
   var WXI = {
@@ -2402,7 +2510,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       save(); openDetail(id); toast('Flight saved', f.no + ' ' + f.from + ' to ' + f.to); housekeeping();
     });
   }
-  function backupText() { return JSON.stringify({ app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, packing: S.packing || {}, settings: S.settings, nextId: S.nextId } }); }
+  function backupText() { return JSON.stringify({ app: 'wingman', v: 1, at: new Date().toISOString(), state: { flights: S.flights, tracked: S.tracked, alerts: S.alerts, passports: S.passports, travellers: S.travellers, airports: S.airports || {}, packing: S.packing || {}, wallet: S.wallet || null, checklist: S.checklist || null, settings: S.settings, nextId: S.nextId } }); }
   function exportData() {
     var txt = backupText(), name = 'wingman-backup-' + new Date().toISOString().slice(0, 10) + '.json', file;
     try { file = new File([txt], name, { type: 'application/json' }); } catch (e) { file = null; }
@@ -2416,7 +2524,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       try {
         var o = JSON.parse(fr.result), st = o && o.state; if (!o || o.app !== 'wingman' || !st || !Array.isArray(st.flights)) throw new Error('This is not a WingMan backup.');
         ['flights', 'tracked', 'alerts', 'passports', 'travellers'].forEach(function (k) { S[k] = Array.isArray(st[k]) ? st[k] : []; });
-        S.airports = st.airports || {}; S.packing = st.packing || {}; if (st.settings) S.settings = Object.assign({}, S.settings, st.settings); S.nextId = Math.max(S.nextId || 1, st.nextId || 1); S.sample = false;
+        S.airports = st.airports || {}; S.packing = st.packing || {}; if (st.wallet) S.wallet = st.wallet; if (st.checklist) S.checklist = st.checklist; if (st.settings) S.settings = Object.assign({}, S.settings, st.settings); S.nextId = Math.max(S.nextId || 1, st.nextId || 1); S.sample = false;
         save(); toast('Backup restored', S.flights.length + ' flights, ' + S.passports.length + ' passports.'); setTimeout(function () { location.reload(); }, 900);
       } catch (e) { toast('Could not restore', e.message); }
     };
@@ -2751,7 +2859,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (FXP || (FX.at && Date.now() - FX.at < 12 * 3600000)) return; FXP = 1;
     fetch('https://open.er-api.com/v6/latest/AUD').then(function (x) { if (!x.ok) throw 0; return x.json(); })
       .then(function (j) { if (j && j.rates) { FX = { at: Date.now(), r: j.rates }; try { localStorage.setItem('wingman-fx', JSON.stringify(FX)); } catch (e) {} } }, function () { if (!FX.at) FX = { at: Date.now() - 11 * 3600000, r: null }; })
-      .then(function () { FXP = 0; if (view === 'home') render(); else if (detail && findFlight(detail)) openDetail(detail); });
+      .then(function () { FXP = 0; if (view === 'home') render(); else if (detail && findFlight(detail)) openDetail(detail); else if (view === 'traveller' && tsub === 'wallet' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });
   }
   function tzOff(tz, ts) {
     var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(ts).forEach(function (x) { p[x.type] = +x.value; });
@@ -2876,7 +2984,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     lastRv = view;
     if (LM) { try { LM.remove(); } catch (e) {} LM = null; }
     appEl.innerHTML = body;
-    document.getElementById('scroll').classList.toggle('fabpad', FABV.indexOf(view) >= 0);
+    document.getElementById('scroll').classList.toggle('fabpad', fabOn());
     tabs(); bindForm(); tick(); initLeaflet();
     var sel = document.querySelector('.fchip[aria-checked="true"]');
     if (sel && sel.parentNode) sel.parentNode.scrollLeft = Math.max(0, sel.offsetLeft - 16);
@@ -2884,8 +2992,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function go(v) {
     if (v === 'prev') v = prev || 'home';
     var sp = String(v).split(':'); v = sp[0];
-    if (v === 'journey' || v === 'passports' || v === 'tickets') { sp[1] = v; v = 'traveller'; }
-    if (v === 'traveller' && (sp[1] === 'journey' || sp[1] === 'passports' || sp[1] === 'tickets')) tsub = sp[1];
+    if (TSUBS.indexOf(v) >= 0) { sp[1] = v; v = 'traveller'; }
+    if (v === 'traveller' && TSUBS.indexOf(sp[1]) >= 0) tsub = sp[1];
     if (ALL.indexOf(v) < 0) v = 'home';
     if (MAIN.indexOf(v) < 0 && MAIN.indexOf(view) >= 0) prev = view;
     view = v; try { history.replaceState(null, '', '#' + v); } catch (e) { location.hash = v; }
@@ -2921,8 +3029,18 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel],[data-wcat],[data-wrate],[data-wlive],[data-wdel],[data-cksub],[data-ck],[data-ckdel]');
     if (!el) return;
+    if (el.hasAttribute('data-wcat')) { wDraft.cat = el.getAttribute('data-wcat'); document.querySelectorAll('[data-wcat]').forEach(function (b) { b.setAttribute('aria-checked', String(b === el)); }); return; }
+    if (el.hasAttribute('data-wrate')) { wRateEdit = el.getAttribute('data-wrate') === '1'; render(); var ri = document.getElementById('wRateIn'); if (ri) { ri.focus(); ri.select(); } return; }
+    if (el.hasAttribute('data-wlive')) { wal().rate = 0; wRateEdit = false; save(); render(); toast('Using the live rate'); return; }
+    if (el.hasAttribute('data-wdel')) {
+      if (!el.getAttribute('data-armed')) { el.setAttribute('data-armed', '1'); el.classList.add('armed'); var wh = el.innerHTML; el.innerHTML = '<b>Delete?</b>'; setTimeout(function () { if (el.isConnected && el.classList.contains('armed')) { el.classList.remove('armed'); el.removeAttribute('data-armed'); el.innerHTML = wh; } }, 3500); return; }
+      var wid = el.getAttribute('data-wdel'); wal().items = wal().items.filter(function (i) { return i.id !== wid; }); save(); render(); return;
+    }
+    if (el.hasAttribute('data-cksub')) { ckSub = el.getAttribute('data-cksub'); render(); document.getElementById('scroll').scrollTop = 0; return; }
+    if (el.hasAttribute('data-ck')) { var cid = el.getAttribute('data-ck'); ckl().items.forEach(function (i) { if (i.id === cid) i.d = !i.d; }); save(); render(); return; }
+    if (el.hasAttribute('data-ckdel')) { var kid = el.getAttribute('data-ckdel'); ckl().items = ckl().items.filter(function (i) { return i.id !== kid; }); save(); render(); return; }
     if (el.hasAttribute('data-fab') && view === 'traveller' && tsub === 'tickets') { openTicketEdit(''); return; }
     if (el.hasAttribute('data-fab')) { addWho = ''; if (fabTarget() === 'add') { addMode = ''; searchQ = ''; rFrom = ''; rTo = ''; } go(fabTarget()); return; }
     if (el.hasAttribute('data-mapwx')) { mapWx = !mapWx; render(); return; }
@@ -3093,7 +3211,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function randTok() { var a = new Uint8Array(18), t = ''; (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < a.length; i++) t += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(a[i] % 32); return t + 'x2'; }
 
-  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || h === 'journey' || h === 'passports' || h === 'tickets') && h !== view) go(h); });
+  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || TSUBS.indexOf(h) >= 0) && h !== view) go(h); });
 
   /* ---------- forms ---------- */
   function bindForm() {
@@ -3223,7 +3341,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   var dl = document.getElementById('apts');
   dl.innerHTML = Object.keys(AP).map(function (k) { return '<option value="' + k + '">' + AP[k].n + '</option>'; }).join('');
   applyAppearance();
-  var h0 = location.hash.slice(1); if (h0 === 'journey' || h0 === 'passports' || h0 === 'tickets') { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
+  var h0 = location.hash.slice(1); if (TSUBS.indexOf(h0) >= 0) { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
   render();
   var fm0 = /^flight-(.+)$/.exec(location.hash.slice(1)); if (fm0) setTimeout(function () { openDetail(fm0[1]); }, 400);
 })();
