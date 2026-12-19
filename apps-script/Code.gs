@@ -117,7 +117,38 @@ function hm(ts, tz) { return Utilities.formatDate(new Date(ts), tz, 'HH:mm'); }
    Keys live only in Script Properties, never in this code. */
 var FA_MONTH_CAP = 900; /* about US$4.50 of AeroAPI checks a month, to stay inside the free US$5 */
 var FA_TICK_CAP = 8;    /* AeroAPI Personal allows 10 result sets a minute; one tick makes at most 8 calls */
-var ICAO_AL = { QF: 'QFA', VA: 'VOZ', JQ: 'JST', SQ: 'SIA', AI: 'AIC', EK: 'UAE', QR: 'QTR', MH: 'MAS', TG: 'THA', CX: 'CPA', NZ: 'ANZ' };
+var ICAO_AL = { QF: 'QFA', VA: 'VOZ', JQ: 'JST', ZL: 'RXA', SQ: 'SIA', TR: 'TGW', AI: 'AIC', IX: 'AXB', '6E': 'IGO', SG: 'SEJ', QP: 'AKJ', UL: 'ALK', EK: 'UAE', QR: 'QTR', EY: 'ETD',
+  MH: 'MAS', OD: 'MXD', AK: 'AXM', D7: 'XAX', TG: 'THA', CX: 'CPA', NZ: 'ANZ', GA: 'GIA', PR: 'PAL', VN: 'HVN', CZ: 'CSN', MU: 'CES', CA: 'CCA', NH: 'ANA', JL: 'JAL',
+  KE: 'KAL', OZ: 'AAR', BR: 'EVA', CI: 'CAL', FJ: 'FJI', BA: 'BAW', LH: 'DLH', AF: 'AFR', KL: 'KLM', TK: 'THY', UA: 'UAL', AA: 'AAL', DL: 'DAL' };
+/* A FlightAware answer is kept for a few minutes and shared by the alert checks, every phone and Refresh, so one flight is never paid for twice. */
+function flightKey(f) { return String(f.no).replace(/\s+/g, '').toUpperCase() + '|' + f.from + '|' + f.dep; }
+function cachedStatus(f, src, ttlSec) {
+  var c = CacheService.getScriptCache(), ck = 'live:' + flightKey(f), hit = c.get(ck);
+  if (hit) return JSON.parse(hit);
+  var nw = fetchStatus(f, src);
+  c.put(ck, JSON.stringify(nw), ttlSec);
+  return nw;
+}
+function applyStatus(st, nw, now, srcName) {
+  st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; st.belt = nw.belt || st.belt || '';
+  st.aterm = nw.aterm || st.aterm || ''; st.agate = nw.agate || st.agate || ''; st.adelay = nw.adelay != null ? nw.adelay : st.adelay; st.status = nw.status || st.status || ''; st.acm = nw.acm || st.acm || ''; st.ok = now; st.src = srcName;
+}
+/* Refresh from the app: checks one flight now, from 48 hours before departure until 3 hours after landing,
+   at most every 5 minutes near departure and in the air, and every 20 minutes before that. */
+function checkNow(rec, f, src, now) {
+  rec.st = rec.st || {};
+  var st = rec.st[f.id] = rec.st[f.id] || { delay: f.delay || 0, gate: f.gate || '', terminal: f.terminal || '', cancelled: !!f.cancelled, chk: 0 };
+  if (now < f.dep - 48 * 3600000) return 'early';
+  if (now > f.arr + 3 * 3600000) return 'over';
+  var near = now >= f.dep - 3 * 3600000;
+  if (now - (st.chk || 0) < (near ? 5 : 20) * 60000) return 'recent';
+  var nw;
+  try { nw = cachedStatus(f, src, near ? 300 : 1200); } catch (e) { return /quota/.test(e.message) ? 'quota' : 'error'; }
+  st.chk = now;
+  if (!nw) return 'notfound';
+  applyStatus(st, nw, now, src.name);
+  return 'ok';
+}
 function liveSource() {
   var p = PropertiesService.getScriptProperties(), fa = p.getProperty('AEROAPI_KEY'), adb = p.getProperty('ADB_KEY');
   return fa ? { name: 'aeroapi', key: String(fa).trim() } : adb ? { name: 'aerodatabox', key: adb } : null;
@@ -188,16 +219,15 @@ function runDevice(rec, now, ctx) {
     var win = f.dep - now, gap = now >= f.dep - 3 * 3600000 ? 19 * 60000 : win < 48 * 3600000 ? 59 * 60000 : Infinity, mine = [];
     if (key && win < 48 * 3600000 && now < f.arr + 3 * 3600000 && now - st.chk >= gap) {
       /* One check per flight per tick, shared by every phone that watches it (for example yours and your wife's). */
-      var ck = String(f.no).replace(/\s+/g, '').toUpperCase() + '|' + f.from + '|' + f.dep, nw = ctx.cache[ck];
+      var ck = flightKey(f), nw = ctx.cache[ck];
       if (nw === undefined && !ctx.quota && !(src.name === 'aeroapi' && ctx.calls >= FA_TICK_CAP)) {
         ctx.calls++;
-        try { nw = ctx.cache[ck] = fetchStatus(f, src); } catch (e) { nw = null; if (/quota/.test(e.message)) ctx.quota = true; }
+        try { nw = ctx.cache[ck] = cachedStatus(f, src, now >= f.dep - 3 * 3600000 ? 300 : 1200); } catch (e) { nw = null; if (/quota/.test(e.message)) ctx.quota = true; }
       }
       if (nw !== undefined) {
         st.chk = now;
         if (nw) {
-          mine = changes(f, st, nw); st.delay = nw.delay; st.gate = nw.gate || st.gate; st.terminal = nw.terminal || st.terminal; st.cancelled = nw.cancelled; st.belt = nw.belt || st.belt || '';
-          st.aterm = nw.aterm || st.aterm || ''; st.agate = nw.agate || st.agate || ''; st.adelay = nw.adelay != null ? nw.adelay : st.adelay; st.status = nw.status || st.status || ''; st.acm = nw.acm || st.acm || ''; st.ok = now; st.src = src.name;
+          mine = changes(f, st, nw); applyStatus(st, nw, now, src.name);
         }
       }
     }
@@ -391,6 +421,15 @@ function doPost(e) {
       if (!rec) return out({ error: 'not registered' });
       var src = liveSource();
       return out({ ok: true, live: !!src, src: src ? src.name : '', used: src && src.name === 'aeroapi' ? faUsed() : null, cap: src && src.name === 'aeroapi' ? FA_MONTH_CAP : null, st: rec.st || {} });
+    }
+    if (b.action === '/check') {
+      /* Refresh button in the app: one check for one flight, through the same FlightAware allowance as the alert checks. */
+      if (!rec) return out({ error: 'not registered' });
+      var src2 = liveSource(); if (!src2) return out({ ok: true, live: false });
+      var fid = String(b.fid || ''), cf = (rec.flights || []).filter(function (q) { return q.id === fid; })[0];
+      var why = cf ? checkNow(rec, cf, src2, Date.now()) : 'unsynced';
+      if (cf) props.setProperty(k, JSON.stringify(rec));
+      return out({ ok: true, live: true, src: src2.name, used: src2.name === 'aeroapi' ? faUsed() : null, cap: src2.name === 'aeroapi' ? FA_MONTH_CAP : null, why: why, s: cf ? rec.st[cf.id] : null });
     }
     if (b.action === '/test') {
       if (!rec) return out({ error: 'not registered' });

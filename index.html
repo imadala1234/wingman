@@ -1848,9 +1848,10 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   var POLLERR = '';
   function liveRow(f) {
-    var chk = f.chk ? 'Checked ' + tf(f.chk, MY_TZ) + ' &middot; live data' + (srvWatches(f) ? ' (' + (SRV.src === 'aeroapi' ? 'FlightAware' : 'alert server') + ')' : '') : (adbKey() || srvWatches(f) ? 'Not checked yet' : 'Add your live data key in Settings for real status');
+    var fa = srvFA(), early = fa && Date.now() < f.dep - 48 * 3600000;
+    var chk = early ? 'Live status from FlightAware starts 48 hours before departure' : f.chk ? 'Checked ' + tf(f.chk, MY_TZ) + ' &middot; live data' + (srvWatches(f) || fa ? ' (' + (SRV.src === 'aeroapi' ? 'FlightAware' : 'alert server') + ')' : '') : (adbKey() || srvWatches(f) || fa ? 'Not checked yet' : 'Add your live data key in Settings for real status');
     var t = !f.chk ? 'Status not checked yet' : f.cancelled ? 'Cancelled by the airline' : f.delay >= 5 ? 'Delayed ' + f.delay + ' min' : f.delay <= -5 ? 'Early by ' + (-f.delay) + ' min' : 'On schedule';
-    return '<div class="row"><div><div class="t">' + t + '</div><div class="d">' + chk + '</div>' + (POLLERR ? '<div class="d" style="color:var(--bad)">' + esc(POLLERR) + '</div>' : '') + '</div><div class="btns"><button class="btn sm" data-act="refresh" data-id="' + esc(f.id) + '">Refresh</button></div></div>';
+    return '<div class="row"><div><div class="t">' + t + '</div><div class="d">' + chk + '</div>' + (POLLERR && !fa ? '<div class="d" style="color:var(--bad)">' + esc(POLLERR) + '</div>' : '') + '</div><div class="btns"><button class="btn sm" data-act="refresh" data-id="' + esc(f.id) + '">Refresh</button></div></div>';
   }
   function liveDetailsBody(f, nx) {
     var a = AP[f.from], b = AP[f.to], s = status(f), n = Date.now(), d = effDep(f), ar = effArr(f), air = n > d, p = Math.max(0, Math.min(1, (n - d) / (ar - d))), pc = Math.round(p * 100);
@@ -1904,6 +1905,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function adb(path) {
     return fetch('https://aerodatabox.p.rapidapi.com' + path, { headers: { 'X-RapidAPI-Key': adbKey(), 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } }).then(function (x) {
       if (x.status === 204 || x.status === 404) return null;
+      if (x.status === 429) APIPAUSE = Date.now() + 3600000;
       if (!x.ok) throw new Error('The flight data service replied ' + x.status + (x.status === 401 || x.status === 403 ? '. Check the key in Settings.' : x.status === 429 ? '. The free allowance may be used up.' : '.'));
       return x.json();
     }, function () { throw new Error('Could not reach the flight data service. Check your connection.'); });
@@ -1971,7 +1973,37 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       return any;
     }, function () { return false; }).then(function (r) { SRVP = null; return r; });
   }
-  function pollFlight(f, force) {
+  /* With FlightAware on the alert server, the phone leaves saved flights' status to the server and never uses AeroDataBox for them. */
+  function srvFA() { return pushEnabled() && SRV.live && SRV.src === 'aeroapi' && Date.now() - SRV.at < 30 * 60000; }
+  /* Refresh for one flight: the alert server checks FlightAware now and shares the answer with its own checks. */
+  function srvCheck(f) {
+    if (!pushEnabled()) return Promise.resolve(null);
+    return pushPost('/check', { fid: f.id }).then(function (j) {
+      if (!j.live) return null;
+      SRV = { at: Date.now(), live: true, src: j.src || '', used: j.used, cap: j.cap };
+      var s = j.s, ch = [];
+      if (s && s.ok && s.ok > (f.chk || 0) && AP[f.from] && AP[f.to]) {
+        ch = applySrv(f, s);
+        ch.forEach(function (c) { S.alerts.push({ id: 'a' + (S.nextId++), fid: f.id, type: c.type, title: c.title, body: c.body, at: Date.now(), unread: true }); });
+      }
+      if (j.why === 'unsynced') pushQueue();
+      POLLERR = '';
+      return { why: j.why || '', ch: ch };
+    }, function () { return null; });
+  }
+  function srvCheckMsg(f, r) {
+    var at = f.chk ? tf(f.chk, MY_TZ) : '';
+    return r.ch.length ? [r.ch[0].title, r.ch[0].body] :
+      r.why === 'ok' ? ['Status updated', 'FlightAware checked just now.'] :
+      r.why === 'recent' ? ['Status is current', 'FlightAware checked at ' + at + '. Refresh checks again after 5 minutes near departure, or 20 minutes before that.'] :
+      r.why === 'early' ? ['Too early for live status', 'FlightAware status starts 48 hours before departure.'] :
+      r.why === 'over' ? ['Flight finished', 'Live status stops 3 hours after landing.'] :
+      r.why === 'notfound' ? ['No live record yet', 'FlightAware has no record of ' + f.no + ' for this date yet.'] :
+      r.why === 'quota' ? ['Could not refresh', 'This month\u2019s free FlightAware checks are used up.'] :
+      r.why === 'unsynced' ? ['Try again in a minute', 'The alert server is still receiving this flight.'] :
+      ['Could not refresh', 'FlightAware did not answer. Try again in a few minutes.'];
+  }
+  function pollFlight(f, force, quiet) {
     if (!adbKey()) return Promise.resolve(false);
     var n = Date.now(), win = f.dep - n, gap = srvWatches(f) ? 30 * 60000 : n >= f.dep - 3 * 3600000 ? 15 * 60000 : win < 48 * 3600000 ? 60 * 60000 : win < 14 * 86400000 ? 12 * 3600000 : 86400000;
     if (n < APIPAUSE) return Promise.resolve(false);
@@ -1987,7 +2019,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       ch.forEach(function (c) { S.alerts.push({ id: 'a' + (S.nextId++), fid: f.id, type: c.type, title: c.title, body: c.body, at: Date.now(), unread: true }); });
       if (ch.length) toast(ch[0].title, ch[0].body);
       return true;
-    }, function (e) { POLLERR = e.message; f.chk = Date.now(); return false; });
+    }, function (e) { if (!quiet) { POLLERR = e.message; f.chk = Date.now(); } return false; });
   }
   function afterPoll() {
     housekeeping(); save();
@@ -1997,8 +2029,9 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function pollAll(force) {
     srvPull(force).then(function (got) {
       if (!adbKey()) { if (got) afterPoll(); return; }
-      var n = Date.now(), list = S.flights.concat(S.tracked).filter(function (f) { return effArr(f) > n - 2 * 3600000 && f.dep - n < 14 * 86400000 && AP[f.from] && AP[f.to] && (!srvWatches(f) || srvAirborne(f)); }).slice(0, 12);
-      Promise.all(list.map(function (f) { return pollFlight(f, force); })).then(function (r) { if (got || r.some(Boolean) || POLLERR) afterPoll(); });
+      var fa = srvFA(); if (fa) POLLERR = '';
+      var n = Date.now(), list = S.flights.concat(S.tracked).filter(function (f) { return effArr(f) > n - 2 * 3600000 && f.dep - n < 14 * 86400000 && AP[f.from] && AP[f.to] && (fa ? srvWatches(f) && srvAirborne(f) : !srvWatches(f) || srvAirborne(f)); }).slice(0, fa ? 2 : 12);
+      Promise.all(list.map(function (f) { return pollFlight(f, force, fa); })).then(function (r) { if (got || r.some(Boolean) || POLLERR) afterPoll(); });
     });
   }
   function srGet(key, run) {
@@ -2415,7 +2448,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       '<div class="row"><div><div class="t">Google Drive folder</div><div class="d">' + (G.folder ? '<a href="https://drive.google.com/drive/folders/' + esc(G.folder) + '" target="_blank" rel="noopener">Open your WingMan folder</a><br>E-tickets and confirmations you attach are saved here.' : 'Created in your Drive when you sign in. Holds your sheet and attached e-tickets.') + '</div></div><span class="pill ' + (G.folder ? 'ok' : 'idle') + '">' + (G.folder ? 'Linked' : 'Not linked') + '</span></div>') +
       accSec('live', 'Live data', adbKey() ? 'Key set' : 'Key needed',       '<div class="row"><div><div class="t">Live flight data key</div><div class="d">' + (adbKey() ? 'Saved on this phone only. Search, delays, gates and live position use this key.' : 'Paste your AeroDataBox key for live flight search and status.') + '</div></div><span class="pill ' + (adbKey() ? 'ok' : 'warn') + '">' + (adbKey() ? 'Set' : 'Needed') + '</span></div>' +
       '<div class="f" style="margin:4px 0 8px"><input id="adbkey" type="password" placeholder="Paste key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Flight data key"></div><div class="btns"><button class="btn primary sm" data-act="savekey">Save key</button>' + (adbKey() ? '<button class="btn sm" data-act="clearkey">Remove key</button>' : '') + '</div>' +
-      (pushEnabled() && SRV.at ? '<div class="row"><div><div class="t">Alert server checks</div><div class="d">' + (!SRV.live ? 'The alert server has no flight data key, so this phone checks flights itself.' : SRV.src === 'aeroapi' ? 'FlightAware checks your flights from 48 hours before departure. ' + (SRV.used || 0) + ' of ' + SRV.cap + ' free checks used this month.' : 'The alert server checks your flights from 48 hours before departure with this key.') + '</div></div><span class="pill ' + (SRV.live ? 'ok' : 'warn') + '">' + (SRV.live ? 'On' : 'Off') + '</span></div>' : '') +
+      (pushEnabled() && SRV.at ? '<div class="row"><div><div class="t">Alert server checks</div><div class="d">' + (!SRV.live ? 'The alert server has no flight data key, so this phone checks flights itself.' : SRV.src === 'aeroapi' ? 'FlightAware checks your flights from 48 hours before departure, and Refresh uses the same checks. ' + (SRV.used || 0) + ' of ' + SRV.cap + ' free checks used this month.' : 'The alert server checks your flights from 48 hours before departure with this key.') + '</div></div><span class="pill ' + (SRV.live ? 'ok' : 'warn') + '">' + (SRV.live ? 'On' : 'Off') + '</span></div>' : '') +
       '<div class="row"><div><div class="t">Weather</div><div class="d">Live forecast for departure and arrival airports from Open-Meteo.</div></div><span class="pill ok">Live</span></div>') +
       '</section>';
   }
@@ -3104,9 +3137,16 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     else if (act === 'back') closeDetail();
     else if (act === 'refresh') {
       var rf = findFlight(el.getAttribute('data-id') || liveSel); if (!rf) return;
-      if (srvWatches(rf)) { srvPull(true).then(function () { afterPoll(); toast('Status updated', rf.chk ? 'Alert server checked at ' + tf(rf.chk, MY_TZ) + '. It checks every 20 minutes near departure.' : 'The alert server has not checked this flight yet.'); }); return; }
-      if (!adbKey()) { toast('Live data key needed', 'Add it in Settings.'); return; }
-      pollFlight(rf, true).then(function (ch) { afterPoll(); toast(POLLERR ? 'Could not refresh' : 'Status updated', POLLERR || 'Checked live data just now.'); });
+      var adbRefresh = function () {
+        if (!adbKey()) { toast('Live data key needed', 'Add it in Settings.'); return; }
+        pollFlight(rf, true).then(function (ch) { afterPoll(); toast(POLLERR ? 'Could not refresh' : 'Status updated', POLLERR || 'Checked live data just now.'); });
+      };
+      if (!pushEnabled()) { adbRefresh(); return; }
+      toast('Checking\u2026', 'Asking FlightAware through your alert server.');
+      srvCheck(rf).then(function (r) {
+        if (!r) { adbRefresh(); return; }
+        afterPoll(); var m = srvCheckMsg(rf, r); toast(m[0], m[1]);
+      });
     }
     else if (act === 'readall') { S.alerts.forEach(function (a) { a.unread = false; }); save(); render(); }
     else if (act === 'gsignin' || act === 'gsync') gSync(true);
