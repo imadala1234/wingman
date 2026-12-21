@@ -585,6 +585,12 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 #passview .pv-info b { display: block; font: 700 26px/1.1 var(--f-display); color: #111; }
 #passview .pv-code img { display: block; width: min(86vw, 56vh); height: auto; padding: 14px; background: #fff; image-rendering: pixelated; image-rendering: crisp-edges; }
 #passview .pv-code img.wide { width: 96vw; max-width: 720px; }
+#passview .pv-who { font: 700 24px/1.1 var(--f-display); letter-spacing: .02em; text-transform: uppercase; color: #111; text-align: center; }
+#passview .pv-pick { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px 4px; scrollbar-width: none; }
+#passview .pv-pick::-webkit-scrollbar { display: none; }
+#passview .pv-pick button { flex: none; border: 1px solid #bbb; border-radius: 999px; background: #f4f4f4; color: #111; padding: 6px 14px; min-height: 38px; font: 600 14px var(--f-body); }
+#passview .pv-pick button[aria-current="true"] { background: #111; border-color: #111; color: #fff; }
+.bprow input { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-height: 36px; width: 100%; min-width: 0; color: var(--ink); font-weight: 500; }
 #passview .pv-tip { font: 500 13px var(--f-body); color: #444; text-align: center; max-width: 300px; }
 #offl { pointer-events: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 
@@ -2583,33 +2589,54 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function idbDo(mode, fn) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction('f', mode), rq = fn(t.objectStore('f')); t.oncomplete = function () { res(rq && rq.result); }; t.onerror = function () { rej(t.error); }; }); }); }
   function passCardHtml(f) {
     if (f.tracked) return '';
-    var ps = f.pass || [], h = '<div class="card"><span class="label">Boarding pass</span>';
-    ps.forEach(function (x) { h += '<div class="row"><div><div class="t">' + esc(x.name) + '</div><div class="d">Saved on this phone. Works offline.' + (x.code === 1 ? ' Barcode ready.' : x.code === 0 ? ' No barcode found.' : '') + '</div></div><div><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button> <button class="btn sm" type="button" data-bpdel="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Remove</button></div></div>'; });
-    if (!ps.length) h += '<div class="note" style="margin:0 0 8px">Add a screenshot or PDF of your boarding pass. At the gate, tap Show for a full-screen view with the barcode enlarged for the scanner.</div>';
-    return h + '<label class="btn sm" style="display:inline-flex;cursor:pointer;margin-top:6px">Add boarding pass<input id="bpIn" type="file" accept="application/pdf,image/*" hidden></label><span id="bpMsg" class="note" style="margin-left:8px"></span></div>';
+    var ps = f.pass || [], h = '<div class="card"><span class="label">Boarding passes</span>';
+    ps.forEach(function (x) { h += '<div class="row bprow"><div style="flex:1"><input data-bpname="' + esc(x.id) + '" data-f="' + esc(f.id) + '" value="' + esc(x.who || '') + '" placeholder="Traveller name" aria-label="Traveller name" autocomplete="off" maxlength="40"><div class="d" style="margin-top:3px">' + (x.seat ? 'Seat ' + esc(x.seat) + ' &middot; ' : '') + (x.code === 1 ? 'Barcode ready' : x.code === 0 ? 'No barcode found' : 'Saved') + ' &middot; on this phone</div></div><div style="flex:none"><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button> <button class="btn sm" type="button" data-bpdel="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Remove</button></div></div>'; });
+    if (!ps.length) h += '<div class="note" style="margin:0 0 8px">Add a screenshot or PDF of each traveller\u2019s boarding pass. You can pick several at once. At the gate, tap Show for the barcode enlarged for the scanner.</div>';
+    return h + '<label class="btn sm" style="display:inline-flex;cursor:pointer;margin-top:6px">' + (ps.length ? 'Add more passes' : 'Add boarding passes') + '<input id="bpIn" type="file" accept="application/pdf,image/*" multiple hidden></label><span id="bpMsg" class="note" style="margin-left:8px"></span></div>';
   }
   function bindPass(id) {
     var inp = document.getElementById('bpIn'); if (!inp) return;
-    inp.addEventListener('change', function () { var file = inp.files && inp.files[0]; inp.value = ''; savePassFile(id, file); });
+    inp.addEventListener('change', function () { var fs = Array.prototype.slice.call(inp.files || []); inp.value = ''; savePasses(id, fs); });
   }
   function passRefresh(fid) { if (detail === fid && findFlight(fid)) openDetail(fid); else if (!detail) render(); }
   function sameFlightNo(a, b) { function n(x) { var m = /^([A-Z0-9]{2})0*(\d+)([A-Z]?)$/.exec(String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return m ? m[1] + m[2] + m[3] : String(x || '').toUpperCase(); } return n(a) === n(b); }
   /* Save a boarding pass on this phone, then find its barcode and keep a sharp copy of just the code (also only on this phone). */
-  function savePassFile(fid, file) {
-    if (!file) return;
-    if (file.size > 12 * 1024 * 1024) { toast('File is too big', 'Use a screenshot or PDF under 12 MB.'); return; }
-    var pid = 'bp' + Date.now().toString(36);
-    idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
-      var f = findFlight(fid); if (!f) return;
+  function savePasses(fid, files) {
+    files = (files || []).filter(Boolean); if (!files.length) return;
+    if (files.length === 1) { savePassFile(fid, files[0], false); return; }
+    toast('Saving ' + files.length + ' boarding passes', 'Finding each barcode\u2026');
+    var out = [], chain = Promise.resolve();
+    files.forEach(function (file) { chain = chain.then(function () { return savePassFile(fid, file, true).then(function (r) { out.push(r); }); }); });
+    chain.then(function () {
+      var f = findFlight(fid), ok = out.filter(function (r) { return r && r.code; }).length, wrong = out.filter(function (r) { return r && r.wrong; }), dup = out.filter(function (r) { return r && r.dup; }), bad = out.filter(function (r) { return !r || !r.saved; }).length;
+      var msg = ok + ' of ' + out.length + ' have a barcode ready.' + (bad ? ' ' + bad + ' could not be saved.' : '') + (wrong.length ? ' ' + wrong.map(function (r) { return r.who || 'One'; }).join(', ') + ': barcode for ' + wrong[0].no + ', not ' + (f ? f.no : 'this flight') + '.' : '') + (dup.length ? ' Looks like a pass was added twice.' : '');
+      toast(ok === out.length && !wrong.length && !dup.length ? out.length + ' boarding passes ready' : 'Check the boarding passes', msg);
+    });
+  }
+  /* Save a boarding pass on this phone, then find its barcode and keep a sharp copy of just the code (also only on this phone). */
+  function savePassFile(fid, file, quiet) {
+    if (!file) return Promise.resolve(null);
+    if (file.size > 12 * 1024 * 1024) { if (!quiet) toast('File is too big', 'Use a screenshot or PDF under 12 MB.'); return Promise.resolve({ saved: false }); }
+    var pid = 'bp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    return idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
+      var f = findFlight(fid); if (!f) return { saved: false };
       f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); ACCO.dbp = true; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {}
-      save(); passRefresh(fid); toast('Boarding pass saved', 'Finding the barcode\u2026');
+      save(); passRefresh(fid); if (!quiet) toast('Boarding pass saved', 'Finding the barcode\u2026');
       return passCode(fid, pid, file, file.type || '').then(function (c) {
-        var f2 = findFlight(fid); if (!f2) return;
-        if (!c) { toast('Boarding pass saved', 'No barcode found in it, so Show opens the whole pass.'); return; }
-        if (c.no && !sameFlightNo(c.no, f2.no)) toast('Check this boarding pass', 'Its barcode is for ' + c.no + ', not ' + f2.no + '.');
-        else toast('Boarding pass ready', 'Barcode found. Tap Pass at the gate.');
-      }, function () { toast('Boarding pass saved', 'The barcode finder needs a connection the first time. Tap Show to try again.'); });
-    }, function () { toast('Could not save on this phone'); });
+        var f2 = findFlight(fid), x = f2 && (f2.pass || []).filter(function (q) { return q.id === pid; })[0], r = { saved: true, code: !!c, who: x && x.who };
+        if (!f2) return r;
+        if (c && c.no && !sameFlightNo(c.no, f2.no)) { r.wrong = true; r.no = c.no; }
+        if (x && x.who && f2.pass.some(function (q) { return q.id !== pid && q.who === x.who && (q.seat || '') === (x.seat || ''); })) r.dup = true;
+        passRefresh(fid);
+        if (!quiet) {
+          if (!c) toast('Boarding pass saved', 'No barcode found in it, so Show opens the whole pass.');
+          else if (r.wrong) toast('Check this boarding pass', 'Its barcode is for ' + c.no + ', not ' + f2.no + '.');
+          else if (r.dup) toast('Already added', (x.who || 'This traveller') + ' already has this pass on ' + f2.no + '.');
+          else toast('Boarding pass ready', (x && x.who ? x.who + '. ' : '') + 'Barcode found. Tap Pass at the gate.');
+        }
+        return r;
+      }, function () { if (!quiet) toast('Boarding pass saved', 'The barcode finder needs a connection the first time. Tap Show to try again.'); return { saved: true }; });
+    }, function () { if (!quiet) toast('Could not save on this phone'); return { saved: false }; });
   }
   function passCanvases(blob, type) {
     if (/pdf/i.test(type || blob.type || '')) {
@@ -2650,7 +2677,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
           var lo = 0, hi = 255, acc = 0, tot = w * h; for (var a = 0; a < 256; a++) { acc += hist[a]; if (acc >= tot * 0.05) { lo = a; break; } } acc = 0; for (var b = 255; b >= 0; b--) { acc += hist[b]; if (acc >= tot * 0.05) { hi = b; break; } }
           if (hi - lo > 60) { var thr = (lo + hi) / 2; for (var k2 = 0, j2 = 0; k2 < d.length; k2 += 4, j2++) { var v = lum[j2] < thr ? 0 : 255; d[k2] = d[k2 + 1] = d[k2 + 2] = v; d[k2 + 3] = 255; } ox.putImageData(id, 0, 0); }
           var legs = parseBcbp(hit.text || '');
-          return new Promise(function (ok) { oc.toBlob(function (bl) { ok(bl ? { blob: bl, fmt: hit.format, wide: w / h > 1.6, no: legs && legs[0] ? legs[0].no : '' } : null); }, 'image/png'); });
+          return new Promise(function (ok) { oc.toBlob(function (bl) { ok(bl ? { blob: bl, fmt: hit.format, wide: w / h > 1.6, no: legs && legs[0] ? legs[0].no : '', who: legs && legs[0] && legs[0].pax[0] || '', seat: legs && legs[0] ? legs[0].seat : '' } : null); }, 'image/png'); });
         });
       }
       return next();
@@ -2660,7 +2687,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     return codeCut(blob, type).then(function (c) {
       var f = findFlight(fid), x = f && (f.pass || []).filter(function (q) { return q.id === pid; })[0];
       if (!c) { if (x) { x.code = 0; save(); } return null; }
-      return idbDo('readwrite', function (st) { return st.put(c.blob, pid + '-code'); }).then(function () { if (x) { x.code = 1; x.wide = c.wide ? 1 : 0; save(); } return c; });
+      return idbDo('readwrite', function (st) { return st.put(c.blob, pid + '-code'); }).then(function () { if (x) { x.code = 1; x.wide = c.wide ? 1 : 0; if (c.who && !x.who) x.who = c.who; if (c.seat) x.seat = c.seat; save(); } return c; });
     });
   }
   var WL = null;
@@ -2679,18 +2706,22 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     var a = AP[f.from], u = URL.createObjectURL(blob), cu = code ? URL.createObjectURL(code) : '', isPdf = /pdf/i.test(x.type || blob.type), v = document.createElement('div');
     v.id = 'passview'; v.setAttribute('data-u', u); v.setAttribute('data-pid', x.id); if (cu) v.setAttribute('data-cu', cu);
     var whole = isPdf ? '<iframe title="Boarding pass" src="' + u + '"></iframe>' : '<div class="pv-img"><img alt="Boarding pass" src="' + u + '"></div>';
-    var scan = '<div class="pv-scan"><div class="pv-info"><div><span>Flight</span><b>' + esc(f.no) + '</b></div><div><span>Seat</span><b>' + esc(f.seat || '-') + '</b></div><div><span>Gate</span><b>' + esc(f.gate || 'TBA') + '</b></div><div><span>Departs</span><b>' + tf(effDep(f), a.tz) + '</b></div></div>' +
-      '<div class="pv-code"><img alt="Boarding pass barcode" class="' + (x.wide ? 'wide' : '') + '" src="' + cu + '"></div><div class="pv-tip">Turn your screen brightness up, then hold the code flat under the scanner.</div></div>';
-    v.innerHTML = '<div class="pv-bar"><span>' + esc(f.no) + ' &middot; ' + f.from + ' to ' + f.to + '</span><span class="pv-act">' + (cu ? '<button type="button" class="btn sm" data-pvwhole="1">Whole pass</button>' : '') + '<button type="button" class="btn sm" data-pvclose="1">Close</button></span></div>' +
-      (cu ? scan + '<div class="pv-whole" hidden>' + whole + '</div>' : whole);
+    var all = f.pass || [], at = all.indexOf(x);
+    var pick = all.length > 1 ? '<div class="pv-pick" role="tablist" aria-label="Travellers">' + all.map(function (q, i) { return '<button type="button" role="tab" aria-current="' + (q === x) + '" data-bpshow="' + esc(q.id) + '" data-f="' + esc(f.id) + '">' + esc((q.who || 'Pass ' + (i + 1)).split(' ')[0]) + '</button>'; }).join('') + '</div>' : '';
+    var scan = '<div class="pv-scan">' + (x.who ? '<div class="pv-who">' + esc(x.who) + '</div>' : '') + '<div class="pv-info"><div><span>Flight</span><b>' + esc(f.no) + '</b></div><div><span>Seat</span><b>' + esc(x.seat || (all.length > 1 ? '-' : f.seat) || '-') + '</b></div><div><span>Gate</span><b>' + esc(f.gate || 'TBA') + '</b></div><div><span>Departs</span><b>' + tf(effDep(f), a.tz) + '</b></div></div>' +
+      '<div class="pv-code"><img alt="Boarding pass barcode" class="' + (x.wide ? 'wide' : '') + '" src="' + cu + '"></div>' + pick + '<div class="pv-tip">Turn your screen brightness up, then hold the code flat under the scanner.' + (all.length > 1 ? ' Swipe or tap a name for the next pass.' : '') + '</div></div>';
+    v.innerHTML = '<div class="pv-bar"><span>' + esc(f.no) + ' &middot; ' + f.from + ' to ' + f.to + (all.length > 1 ? ' &middot; ' + (at + 1) + ' of ' + all.length : '') + '</span><span class="pv-act">' + (cu ? '<button type="button" class="btn sm" data-pvwhole="1">Whole pass</button>' : '') + '<button type="button" class="btn sm" data-pvclose="1">Close</button></span></div>' +
+      (cu ? scan + '<div class="pv-whole" hidden>' + whole + '</div>' : whole + pick);
     document.body.appendChild(v);
+    if (all.length > 1) { var sx = null; v.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true }); v.addEventListener('touchend', function (e) { if (sx == null) return; var dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) < 60) return; var nx = all[(at + (dx < 0 ? 1 : all.length - 1)) % all.length]; if (nx) showPass(f.id, nx.id); }, { passive: true }); }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { WL = w; }, function () {}); } catch (e) {}
   }
   function heroPassBtn(f) {
     if (f.tracked) return ''; var p = (f.pass || [])[0];
-    return p ? '<button class="btn" type="button" data-bpshow="' + esc(p.id) + '" data-f="' + esc(f.id) + '">Pass</button>' : '<label class="btn" style="cursor:pointer">Add pass<input type="file" accept="application/pdf,image/*" data-bpadd="' + esc(f.id) + '" hidden></label>';
+    return p ? '<button class="btn" type="button" data-bpshow="' + esc(p.id) + '" data-f="' + esc(f.id) + '">' + (f.pass.length > 1 ? 'Passes ' + f.pass.length : 'Pass') + '</button>' : '<label class="btn" style="cursor:pointer">Add passes<input type="file" accept="application/pdf,image/*" multiple data-bpadd="' + esc(f.id) + '" hidden></label>';
   }
-  document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-bpadd')) { var fl = t.files && t.files[0], fid = t.getAttribute('data-bpadd'); t.value = ''; savePassFile(fid, fl); } });
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-bpadd')) { var fl = Array.prototype.slice.call(t.files || []), fid = t.getAttribute('data-bpadd'); t.value = ''; savePasses(fid, fl); }
+    if (t && t.hasAttribute && t.hasAttribute('data-bpname')) { var nf = findFlight(t.getAttribute('data-f')), nx = nf && (nf.pass || []).filter(function (q) { return q.id === t.getAttribute('data-bpname'); })[0]; if (nx) { nx.who = t.value.trim().slice(0, 40); save(); } } });
   function shareFlight(id) {
     var f = findFlight(id); if (!f) return; var a = AP[f.from], b = AP[f.to], d = effDep(f);
     var txt = f.no + ' ' + a.n + ' (' + f.from + ') to ' + b.n + ' (' + f.to + ')\n' + dfy(d, a.tz) + ', departs ' + tf(d, a.tz) + ' ' + f.from + ', arrives ' + tf(effArr(f), b.tz) + ' ' + f.to + (f.gate ? '\nGate ' + f.gate : '') + (f.terminal ? ', terminal ' + tlabel(f.terminal) : '');
