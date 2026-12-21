@@ -34,7 +34,7 @@
 
 /* Traveller: trip wallet and trip checklist */
 .seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
-.seg.five .seg-b { padding: 4px 2px; font-size: 13px; line-height: 1.15; white-space: normal; overflow-wrap: normal; hyphens: none; }
+.seg.five .seg-b { padding: 8px 2px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 389px) { .seg.five .seg-b { font-size: 12px; } }
 .wtot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .wtot .n { font-family: var(--f-display); font-weight: 700; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -1731,7 +1731,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function travellerView() {
     var att = S.passports.some(needsAttention);
-    var seg = segThree('Traveller sections', 'tsub', [['passports', 'Passports'], ['tickets', 'Tickets'], ['bpass', 'Boarding Passes'], ['wallet', 'Wallet'], ['checklist', 'Checklist']], tsub, att ? 'passports' : '').replace('class="seg"', 'class="seg five"');
+    var seg = segThree('Traveller sections', 'tsub', [['passports', 'Passports'], ['tickets', 'Tickets'], ['bpass', 'Boarding'], ['wallet', 'Wallet'], ['checklist', 'Checklist']], tsub, att ? 'passports' : '').replace('class="seg"', 'class="seg five"');
     return head('Traveller') + seg + (tsub === 'tickets' ? ticketsBody() : tsub === 'bpass' ? passesBody() : tsub === 'wallet' ? stick(walletTop()) + walletBody() : tsub === 'checklist' ? stick(checklistTop()) + checklistBody() : passportsBody());
   }
 
