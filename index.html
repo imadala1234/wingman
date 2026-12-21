@@ -577,6 +577,15 @@ fieldset.tkf input[type=file] { padding: 6px 8px; min-height: 0; font-size: 13px
 #passview iframe { flex: 1; border: 0; width: 100%; background: #fff; }
 #passview .pv-img { flex: 1; overflow: auto; display: grid; place-items: center; padding: 10px; }
 #passview .pv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#passview .pv-scan { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 12px 10px calc(env(safe-area-inset-bottom, 0px) + 12px); background: #fff; color: #111; }
+#passview .pv-whole { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#passview .pv-scan[hidden], #passview .pv-whole[hidden] { display: none; }
+#passview .pv-info { display: flex; gap: 28px; text-align: center; }
+#passview .pv-info span { display: block; font: 600 11px var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: #555; }
+#passview .pv-info b { display: block; font: 700 26px/1.1 var(--f-display); color: #111; }
+#passview .pv-code img { display: block; width: min(86vw, 56vh); height: auto; padding: 14px; background: #fff; image-rendering: pixelated; image-rendering: crisp-edges; }
+#passview .pv-code img.wide { width: 96vw; max-width: 720px; }
+#passview .pv-tip { font: 500 13px var(--f-body); color: #444; text-align: center; max-width: 300px; }
 #offl { pointer-events: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 78px); z-index: 8000; background: #2B2F3A; color: #fff; font: 600 12px var(--f-body); padding: 6px 12px; border-radius: 99px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 
 /* ---- icon tools in flight sheet header ---- */
@@ -1103,7 +1112,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     var out = [], st = S.settings;
     upcoming().forEach(function (f) {
       var d = effDep(f), r = f.no + '  ' + f.from + ' to ' + f.to;
-      if (st.checkin) out.push({ at: d - st.checkinHrs * 3600000, t: 'Check-in opens', d: r, f: f });
+      if (st.checkin && !f.ci) out.push({ at: d - st.checkinHrs * 3600000, t: 'Check-in opens', d: r, f: f });
       if (st.leave) out.push({ at: d - (isIntl(f) ? st.leaveMins + 90 : st.leaveMins) * 60000, t: 'Leave for the airport', d: r, f: f });
       if (st.boarding) out.push({ at: d - 40 * 60000, t: 'Boarding starts', d: r, f: f });
     });
@@ -1284,7 +1293,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
         '<div class="r1"><span class="label" style="display:flex;align-items:center">' + abadge(n) + (air ? esc(n.no) + ' to ' + esc(b.n) : done ? esc(n.no) + ' in ' + esc(b.n) : 'Next flight &middot; ' + esc(n.no)) + '</span><span class="pill ' + s[1] + '">' + s[0] + '</span></div>' +
         '<div class="r2">' + r2 + '</div>' +
         '<div class="r3"><div class="hero-meta">' + meta + '</div>' +
-        '<div class="btns"><button class="btn primary" data-open="' + n.id + '">Open</button><button class="btn" data-live="' + n.id + '">Live</button></div></div></section>';
+        '<div class="btns"><button class="btn primary" data-open="' + n.id + '">Open</button><button class="btn" data-live="' + n.id + '">Live</button>' + (air || done ? '' : heroPassBtn(n)) + '</div></div></section>';
     } else {
       h += '<section class="card">' + emptyCard('runway', 'No upcoming flights', 'Tap the + button to add one. Your next flight shows here with a countdown.') + '</section>';
     }
@@ -2575,34 +2584,113 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function passCardHtml(f) {
     if (f.tracked) return '';
     var ps = f.pass || [], h = '<div class="card"><span class="label">Boarding pass</span>';
-    ps.forEach(function (x) { h += '<div class="row"><div><div class="t">' + esc(x.name) + '</div><div class="d">Saved on this phone. Works offline.</div></div><div><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button> <button class="btn sm" type="button" data-bpdel="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Remove</button></div></div>'; });
-    if (!ps.length) h += '<div class="note" style="margin:0 0 8px">Add a screenshot or PDF of your boarding pass. At the gate, tap Show for a bright full-screen view with the barcode.</div>';
+    ps.forEach(function (x) { h += '<div class="row"><div><div class="t">' + esc(x.name) + '</div><div class="d">Saved on this phone. Works offline.' + (x.code === 1 ? ' Barcode ready.' : x.code === 0 ? ' No barcode found.' : '') + '</div></div><div><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button> <button class="btn sm" type="button" data-bpdel="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Remove</button></div></div>'; });
+    if (!ps.length) h += '<div class="note" style="margin:0 0 8px">Add a screenshot or PDF of your boarding pass. At the gate, tap Show for a full-screen view with the barcode enlarged for the scanner.</div>';
     return h + '<label class="btn sm" style="display:inline-flex;cursor:pointer;margin-top:6px">Add boarding pass<input id="bpIn" type="file" accept="application/pdf,image/*" hidden></label><span id="bpMsg" class="note" style="margin-left:8px"></span></div>';
   }
   function bindPass(id) {
     var inp = document.getElementById('bpIn'); if (!inp) return;
-    inp.addEventListener('change', function () {
-      var file = inp.files && inp.files[0]; if (!file) return; var m = document.getElementById('bpMsg');
-      if (file.size > 12 * 1024 * 1024) { m.textContent = 'File is over 12 MB.'; return; }
-      var pid = 'bp' + Date.now().toString(36);
-      idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
-        var f = findFlight(id); if (!f) return; f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); ACCO.dbp = true; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {} save(); openDetail(id); toast('Boarding pass saved', 'Kept on this phone for offline use.');
-      }, function () { m.textContent = 'Could not save on this phone.'; });
+    inp.addEventListener('change', function () { var file = inp.files && inp.files[0]; inp.value = ''; savePassFile(id, file); });
+  }
+  function passRefresh(fid) { if (detail === fid && findFlight(fid)) openDetail(fid); else if (!detail) render(); }
+  function sameFlightNo(a, b) { function n(x) { var m = /^([A-Z0-9]{2})0*(\d+)([A-Z]?)$/.exec(String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return m ? m[1] + m[2] + m[3] : String(x || '').toUpperCase(); } return n(a) === n(b); }
+  /* Save a boarding pass on this phone, then find its barcode and keep a sharp copy of just the code (also only on this phone). */
+  function savePassFile(fid, file) {
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) { toast('File is too big', 'Use a screenshot or PDF under 12 MB.'); return; }
+    var pid = 'bp' + Date.now().toString(36);
+    idbDo('readwrite', function (st) { return st.put(file, pid); }).then(function () {
+      var f = findFlight(fid); if (!f) return;
+      f.pass = (f.pass || []).concat([{ id: pid, name: file.name || 'Boarding pass', type: file.type || '' }]); ACCO.dbp = true; try { localStorage.setItem(ACCK, JSON.stringify(ACCO)); } catch (x) {}
+      save(); passRefresh(fid); toast('Boarding pass saved', 'Finding the barcode\u2026');
+      return passCode(fid, pid, file, file.type || '').then(function (c) {
+        var f2 = findFlight(fid); if (!f2) return;
+        if (!c) { toast('Boarding pass saved', 'No barcode found in it, so Show opens the whole pass.'); return; }
+        if (c.no && !sameFlightNo(c.no, f2.no)) toast('Check this boarding pass', 'Its barcode is for ' + c.no + ', not ' + f2.no + '.');
+        else toast('Boarding pass ready', 'Barcode found. Tap Pass at the gate.');
+      }, function () { toast('Boarding pass saved', 'The barcode finder needs a connection the first time. Tap Show to try again.'); });
+    }, function () { toast('Could not save on this phone'); });
+  }
+  function passCanvases(blob, type) {
+    if (/pdf/i.test(type || blob.type || '')) {
+      return blob.arrayBuffer().then(function (buf) { return loadPdfJs().then(function (lib) { return lib.getDocument({ data: buf }).promise; }); }).then(function (pdf) {
+        var n = Math.min(pdf.numPages, 4), out = [], chain = Promise.resolve();
+        for (var i = 1; i <= n; i++) (function (pn) {
+          chain = chain.then(function () { return pdf.getPage(pn).then(function (pg) {
+            var v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(4, 2600 / Math.max(v0.width, v0.height)) }), cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+            var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+            return pg.render({ canvasContext: cx, viewport: vp }).promise.then(function () { out.push(cv); });
+          }); });
+        })(i);
+        return chain.then(function () { return out; });
+      });
+    }
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () { var w = im.naturalWidth, hh = im.naturalHeight, sc = Math.min(1, 3000 / Math.max(w, hh)), cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(hh * sc); var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res([cv]); };
+      im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('image')); }; im.src = u;
+    });
+  }
+  /* Cut the barcode out of the pass, sharpened to pure black and white, so a gate scanner reads it easily. */
+  function codeCut(blob, type) {
+    return Promise.all([loadZx(), passCanvases(blob, type)]).then(function (r) {
+      var Z = r[0], cvs = r[1], i = 0;
+      function next() {
+        if (i >= cvs.length) return null; var cv = cvs[i++];
+        return Z.readBarcodes(canvasData(cv), ZXO).then(function (res) {
+          res = (res || []).filter(function (x) { return x.position && x.isValid !== false; });
+          var hit = res.filter(function (x) { return /^M[1-4]/.test(x.text || ''); })[0] || res[0]; if (!hit) return next();
+          var q = hit.position, xs = [q.topLeft.x, q.topRight.x, q.bottomRight.x, q.bottomLeft.x], ys = [q.topLeft.y, q.topRight.y, q.bottomRight.y, q.bottomLeft.y];
+          var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), m = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+          x0 = Math.max(0, Math.floor(x0 - m)); y0 = Math.max(0, Math.floor(y0 - m)); x1 = Math.min(cv.width, Math.ceil(x1 + m)); y1 = Math.min(cv.height, Math.ceil(y1 + m));
+          var w = x1 - x0, h = y1 - y0; if (w < 20 || h < 10) return next();
+          var oc = document.createElement('canvas'); oc.width = w; oc.height = h; var ox = oc.getContext('2d'); ox.drawImage(cv, x0, y0, w, h, 0, 0, w, h);
+          var id = ox.getImageData(0, 0, w, h), d = id.data, lum = new Uint8Array(w * h), hist = new Uint32Array(256);
+          for (var k = 0, j = 0; k < d.length; k += 4, j++) { var l = (d[k] * 299 + d[k + 1] * 587 + d[k + 2] * 114) / 1000 | 0; lum[j] = l; hist[l]++; }
+          var lo = 0, hi = 255, acc = 0, tot = w * h; for (var a = 0; a < 256; a++) { acc += hist[a]; if (acc >= tot * 0.05) { lo = a; break; } } acc = 0; for (var b = 255; b >= 0; b--) { acc += hist[b]; if (acc >= tot * 0.05) { hi = b; break; } }
+          if (hi - lo > 60) { var thr = (lo + hi) / 2; for (var k2 = 0, j2 = 0; k2 < d.length; k2 += 4, j2++) { var v = lum[j2] < thr ? 0 : 255; d[k2] = d[k2 + 1] = d[k2 + 2] = v; d[k2 + 3] = 255; } ox.putImageData(id, 0, 0); }
+          var legs = parseBcbp(hit.text || '');
+          return new Promise(function (ok) { oc.toBlob(function (bl) { ok(bl ? { blob: bl, fmt: hit.format, wide: w / h > 1.6, no: legs && legs[0] ? legs[0].no : '' } : null); }, 'image/png'); });
+        });
+      }
+      return next();
+    });
+  }
+  function passCode(fid, pid, blob, type) {
+    return codeCut(blob, type).then(function (c) {
+      var f = findFlight(fid), x = f && (f.pass || []).filter(function (q) { return q.id === pid; })[0];
+      if (!c) { if (x) { x.code = 0; save(); } return null; }
+      return idbDo('readwrite', function (st) { return st.put(c.blob, pid + '-code'); }).then(function () { if (x) { x.code = 1; x.wide = c.wide ? 1 : 0; save(); } return c; });
     });
   }
   var WL = null;
-  function closePass() { window.__pvShare = null; var v = document.getElementById('passview'); if (v) { var u = v.getAttribute('data-u'); if (u) URL.revokeObjectURL(u); v.remove(); } try { if (WL) { WL.release(); WL = null; } } catch (e) {} }
+  function closePass() { window.__pvShare = null; var v = document.getElementById('passview'); if (v) { ['data-u', 'data-cu'].forEach(function (k) { var u = v.getAttribute(k); if (u) URL.revokeObjectURL(u); }); v.remove(); } try { if (WL) { WL.release(); WL = null; } } catch (e) {} }
   function showPass(fid, pid) {
     var f = findFlight(fid), x = f && (f.pass || []).filter(function (q) { return q.id === pid; })[0]; if (!x) return;
-    idbDo('readonly', function (st) { return st.get(pid); }).then(function (blob) {
+    Promise.all([idbDo('readonly', function (st) { return st.get(pid); }), idbDo('readonly', function (st) { return st.get(pid + '-code'); }).catch(function () { return null; })]).then(function (r) {
+      var blob = r[0], code = r[1];
       if (!blob) { toast('File not on this phone', 'It was added on another device. Add it again here.'); return; }
-      var u = URL.createObjectURL(blob), isPdf = /pdf/i.test(x.type || blob.type), v = document.createElement('div');
-      v.id = 'passview'; v.setAttribute('data-u', u);
-      v.innerHTML = '<div class="pv-bar"><span>' + esc(f.no) + ' &middot; ' + f.from + ' to ' + f.to + '</span><button type="button" class="btn sm" data-pvclose="1">Close</button></div>' + (isPdf ? '<iframe title="Boarding pass" src="' + u + '"></iframe>' : '<div class="pv-img"><img alt="Boarding pass" src="' + u + '"></div>');
-      document.body.appendChild(v);
-      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { WL = w; }, function () {}); } catch (e) {}
+      openPassView(f, x, blob, code);
+      if (!code && x.code !== 0) passCode(fid, pid, blob, x.type || blob.type).then(function (c) { var v = document.getElementById('passview'); if (c && v && v.getAttribute('data-pid') === pid) openPassView(f, x, blob, c.blob); }, function () {});
     }, function () { toast('Could not open the file'); });
   }
+  function openPassView(f, x, blob, code) {
+    closePass();
+    var a = AP[f.from], u = URL.createObjectURL(blob), cu = code ? URL.createObjectURL(code) : '', isPdf = /pdf/i.test(x.type || blob.type), v = document.createElement('div');
+    v.id = 'passview'; v.setAttribute('data-u', u); v.setAttribute('data-pid', x.id); if (cu) v.setAttribute('data-cu', cu);
+    var whole = isPdf ? '<iframe title="Boarding pass" src="' + u + '"></iframe>' : '<div class="pv-img"><img alt="Boarding pass" src="' + u + '"></div>';
+    var scan = '<div class="pv-scan"><div class="pv-info"><div><span>Flight</span><b>' + esc(f.no) + '</b></div><div><span>Seat</span><b>' + esc(f.seat || '-') + '</b></div><div><span>Gate</span><b>' + esc(f.gate || 'TBA') + '</b></div><div><span>Departs</span><b>' + tf(effDep(f), a.tz) + '</b></div></div>' +
+      '<div class="pv-code"><img alt="Boarding pass barcode" class="' + (x.wide ? 'wide' : '') + '" src="' + cu + '"></div><div class="pv-tip">Turn your screen brightness up, then hold the code flat under the scanner.</div></div>';
+    v.innerHTML = '<div class="pv-bar"><span>' + esc(f.no) + ' &middot; ' + f.from + ' to ' + f.to + '</span><span class="pv-act">' + (cu ? '<button type="button" class="btn sm" data-pvwhole="1">Whole pass</button>' : '') + '<button type="button" class="btn sm" data-pvclose="1">Close</button></span></div>' +
+      (cu ? scan + '<div class="pv-whole" hidden>' + whole + '</div>' : whole);
+    document.body.appendChild(v);
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { WL = w; }, function () {}); } catch (e) {}
+  }
+  function heroPassBtn(f) {
+    if (f.tracked) return ''; var p = (f.pass || [])[0];
+    return p ? '<button class="btn" type="button" data-bpshow="' + esc(p.id) + '" data-f="' + esc(f.id) + '">Pass</button>' : '<label class="btn" style="cursor:pointer">Add pass<input type="file" accept="application/pdf,image/*" data-bpadd="' + esc(f.id) + '" hidden></label>';
+  }
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.hasAttribute && t.hasAttribute('data-bpadd')) { var fl = t.files && t.files[0], fid = t.getAttribute('data-bpadd'); t.value = ''; savePassFile(fid, fl); } });
   function shareFlight(id) {
     var f = findFlight(id); if (!f) return; var a = AP[f.from], b = AP[f.to], d = effDep(f);
     var txt = f.no + ' ' + a.n + ' (' + f.from + ') to ' + b.n + ' (' + f.to + ')\n' + dfy(d, a.tz) + ', departs ' + tf(d, a.tz) + ' ' + f.from + ', arrives ' + tf(effArr(f), b.tz) + ' ' + f.to + (f.gate ? '\nGate ' + f.gate : '') + (f.terminal ? ', terminal ' + tlabel(f.terminal) : '');
@@ -2918,14 +3006,14 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function detailHtml(f) {
     var a = AP[f.from], b = AP[f.to], s = status(f), d = effDep(f), ar = effArr(f), intl = isIntl(f), st = S.settings;
     var steps = [
-      ['Check-in opens', d - st.checkinHrs * 3600000, a.tz],
+      f.ci ? ['Checked in', f.ci, a.tz, 1] : ['Check-in opens', d - st.checkinHrs * 3600000, a.tz],
       ['Leave for the airport', d - (intl ? st.leaveMins + 90 : st.leaveMins) * 60000, a.tz],
       ['Boarding starts', d - 40 * 60000, a.tz],
       ['Departure', d, a.tz],
       ['Arrival', ar, b.tz]
     ], nextSet = false, tl = '';
     steps.forEach(function (x) {
-      var cls = ''; if (x[1] <= Date.now()) cls = 'done'; else if (!nextSet) { cls = 'next'; nextSet = true; }
+      var cls = ''; if (x[1] <= Date.now() || x[3]) cls = 'done'; else if (!nextSet) { cls = 'next'; nextSet = true; }
       tl += '<li class="' + cls + '"><span>' + x[0] + '</span><span class="tt">' + df(x[1], x[2]) + ' ' + tf(x[1], x[2]) + '</span></li>';
     });
     var delayTxt = f.delay ? ' <span class="pill warn" style="margin-left:6px">+' + f.delay + 'm</span>' : '';
@@ -3062,8 +3150,10 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel],[data-wcat],[data-wrate],[data-wlive],[data-wdel],[data-cksub],[data-ck],[data-ckdel]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel],[data-wcat],[data-wrate],[data-wlive],[data-wdel],[data-cksub],[data-ck],[data-ckdel],[data-cidone],[data-ciundo],[data-pvwhole]');
     if (!el) return;
+    if (el.hasAttribute('data-cidone') || el.hasAttribute('data-ciundo')) { var cfi = findFlight(el.getAttribute('data-cidone') || el.getAttribute('data-ciundo')); if (cfi) { if (el.hasAttribute('data-cidone')) { cfi.ci = Date.now(); toast('Check-in done', cfi.no + ' is marked as checked in.'); } else delete cfi.ci; save(); passRefresh(cfi.id); } return; }
+    if (el.hasAttribute('data-pvwhole')) { var pv = document.getElementById('passview'), ps = pv && pv.querySelector('.pv-scan'), pw = pv && pv.querySelector('.pv-whole'); if (ps && pw) { var sw = !ps.hidden; ps.hidden = sw; pw.hidden = !sw; el.textContent = sw ? 'Barcode' : 'Whole pass'; } return; }
     if (el.hasAttribute('data-wcat')) { wDraft.cat = el.getAttribute('data-wcat'); document.querySelectorAll('[data-wcat]').forEach(function (b) { b.setAttribute('aria-checked', String(b === el)); }); return; }
     if (el.hasAttribute('data-wrate')) { wRateEdit = el.getAttribute('data-wrate') === '1'; render(); var ri = document.getElementById('wRateIn'); if (ri) { ri.focus(); ri.select(); } return; }
     if (el.hasAttribute('data-wlive')) { wal().rate = 0; wRateEdit = false; save(); render(); toast('Using the live rate'); return; }
@@ -3091,7 +3181,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (el.hasAttribute('data-pvclose')) { closePass(); return; }
     if (el.hasAttribute('data-fshare')) { shareFlight(el.getAttribute('data-fshare')); return; }
     if (el.hasAttribute('data-bpshow')) { showPass(el.getAttribute('data-f'), el.getAttribute('data-bpshow')); return; }
-    if (el.hasAttribute('data-bpdel')) { var bf = findFlight(el.getAttribute('data-f')), bi = el.getAttribute('data-bpdel'); if (bf) { bf.pass = (bf.pass || []).filter(function (q) { return q.id !== bi; }); idbDo('readwrite', function (st) { return st.delete(bi); }).catch(function () {}); save(); openDetail(bf.id); } return; }
+    if (el.hasAttribute('data-bpdel')) { var bf = findFlight(el.getAttribute('data-f')), bi = el.getAttribute('data-bpdel'); if (bf) { bf.pass = (bf.pass || []).filter(function (q) { return q.id !== bi; }); idbDo('readwrite', function (st) { st.delete(bi + '-code'); return st.delete(bi); }).catch(function () {}); save(); openDetail(bf.id); } return; }
     if (el.hasAttribute('data-fedit')) { openFlightEdit(el.getAttribute('data-fedit')); return; }
     if (el.hasAttribute('data-bedit')) { openBookingEdit(el.getAttribute('data-bedit')); return; }
     if (el.hasAttribute('data-addcat')) { var ak = el.getAttribute('data-addcat'); hydrate(ak, function () { openAddSheet(ak); }); return; }
@@ -3197,8 +3287,9 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (f.tracked || effDep(f) < Date.now()) return '';
     var a = AP[f.from], d = effDep(f), open = d - S.settings.checkinHrs * 3600000, isOpen = Date.now() >= open, c = alCode(f);
     var url = CIURL[c] || ('https://www.google.com/search?q=' + encodeURIComponent((AIRLINES[c] || f.airline || c) + ' online check-in'));
+    if (f.ci) return '<div class="card"><span class="label">Check-in</span><div class="row" style="border-top:0"><div><div class="t">Checked in</div><div class="d">Marked done ' + df(f.ci, a.tz) + ' ' + tf(f.ci, a.tz) + '.' + ((f.pass || []).length ? '' : ' Add your boarding pass so it is ready at the gate.') + '</div></div><span class="pill ok">Done</span></div><div class="btns"><button class="btn sm" type="button" data-ciundo="' + esc(f.id) + '">Undo</button></div></div>';
     return '<div class="card"><span class="label">Check-in</span><div class="row" style="border-top:0"><div><div class="t">' + (isOpen ? 'Check-in is open' : 'Opens ' + df(open, a.tz) + ' ' + tf(open, a.tz)) + '</div><div class="d">' + (f.ref ? 'Booking reference ' + esc(f.ref) + '. Copy it, then paste it on the airline page.' : 'Add your booking reference under Booking to have it ready here.') + '</div></div><span class="pill ' + (isOpen ? 'ok' : '') + '">' + (isOpen ? 'Open' : 'Soon') + '</span></div>' +
-      '<div class="btns"><a class="btn primary sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open check-in</a>' + (f.ref ? '<button class="btn sm" type="button" data-copy="' + esc(f.ref) + '">Copy reference</button>' : '') + '</div></div>';
+      '<div class="btns"><a class="btn primary sm" href="' + esc(url) + '" target="_blank" rel="noopener">Open check-in</a>' + (f.ref ? '<button class="btn sm" type="button" data-copy="' + esc(f.ref) + '">Copy reference</button>' : '') + '<button class="btn sm" type="button" data-cidone="' + esc(f.id) + '">Mark checked in</button></div></div>';
   }
   function ppS() { return (S.settings && S.settings.pp) || {}; }
   function ppCard() {
