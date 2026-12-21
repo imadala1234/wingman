@@ -87,18 +87,16 @@
 .bstack { display: flex; flex-direction: column; }
 .bsi { position: relative; }
 .bsi + .bsi { margin-top: -14px; }
-.bstrip { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 12px 16px 26px; border-radius: 18px; cursor: pointer; color: #fff; box-shadow: 0 -2px 10px rgba(10,20,40,.18);
-  background: repeating-linear-gradient(120deg, rgba(255,255,255,.08) 0 14px, rgba(255,255,255,0) 14px 28px), linear-gradient(120deg, var(--sc), color-mix(in srgb, var(--sc) 68%, #000)); }
+.bstrip { position: relative; display: block; width: 100%; padding-bottom: 22px; border-radius: 18px; background: #fff; color: #1B2130; cursor: pointer; box-shadow: 0 -3px 12px rgba(10,20,40,.16); font-family: var(--f-body); overflow: hidden; }
 .bstrip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bsi.open .bstrip { padding-bottom: 12px; border-radius: 18px 18px 0 0; }
-.bst-logo { flex: none; width: 40px; height: 40px; border-radius: 10px; background: #fff; display: grid; place-items: center; overflow: hidden; }
-.bst-name { flex: 1; min-width: 0; font-weight: 700; font-size: 20px; line-height: 1.15; overflow-wrap: anywhere; }
-.bst-seat { flex: none; font: 600 12px var(--f-body); letter-spacing: .14em; text-transform: uppercase; opacity: .92; }
-.bsi.open .bpc { border-radius: 0 0 18px 18px; box-shadow: 0 8px 18px rgba(10,20,40,.16); cursor: default; }
+.bsi.open .bstrip { padding-bottom: 0; border-radius: 18px 18px 0 0; }
+.bsi.open .bpc { border-radius: 0 0 18px 18px; box-shadow: 0 8px 18px rgba(10,20,40,.16); padding-top: 2px; }
 .bpc-qrb { all: unset; box-sizing: border-box; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; font: 600 11px var(--f-body); color: #6A7282; }
-.bpc-qrb .bpc-qr { width: 76px; height: 76px; }
+.bpc-qrb .bpc-qr { width: 60px; height: 60px; }
+.bsi.open .bpc-qrb .bpc-qr { width: 76px; height: 76px; }
 .bpc-qrb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.bstack.done .bpc { filter: grayscale(1); opacity: .88; }
+.bpc-head { padding-bottom: 6px; }
+.bstack.done .bsi { filter: grayscale(1); opacity: .88; }
 </style>
 <title>WingMan</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -1797,16 +1795,20 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     return '<div class="bftabs" role="tablist" aria-label="Flights">' + fl.map(function (x) { return '<button type="button" role="tab" class="' + (bpLanded(x) ? 'done' : '') + '" aria-selected="' + (x.id === bsub) + '" data-bsub="' + esc(x.id) + '">' + esc(bpLabel(x)) + '</button>'; }).join('') + '</div>' +
       '<div class="wline"><span>' + esc(f.no) + ' &middot; ' + (landed ? 'Landed' : n ? n + (n === 1 ? ' pass' : ' passes') + ' on this phone' : 'No passes yet') + '</span><span style="display:flex;gap:12px"><button class="linkbtn" type="button" data-open="' + esc(f.id) + '">Details</button><label class="linkbtn" style="cursor:pointer">' + (n ? 'Add more' : 'Add passes') + '<input type="file" accept="application/pdf,image/*" multiple data-bpadd="' + esc(f.id) + '" hidden></label></span></div>';
   }
+  function passTop(f, x, i, on) {
+    var col = acol(f), code = '<button type="button" class="bpc-qrb" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '" aria-label="Show ' + esc(x.who || 'boarding pass') + ' barcode full screen">' + (x.code === 1 ? '<img class="bpc-qr" alt="" data-bpthumb="' + esc(x.id) + '">' : '<span class="btn sm">Show pass</span>') + (x.code === 1 && on ? '<span>Tap to scan</span>' : '') + '</button>';
+    return '<div class="bstrip" role="button" tabindex="0" style="--ac:' + col[0] + '" data-bopen="' + esc(x.id) + '" data-f="' + esc(f.id) + '" aria-expanded="' + on + '">' +
+      '<div class="bpc-band">' + abadge(f) + '<span>' + esc(f.airline || 'Boarding pass') + '</span></div>' +
+      '<div class="bpc-head"><div><div class="bpc-who">' + esc(x.who || 'Pass ' + (i + 1)) + '</div><div class="bpc-fl">' + esc(f.no) + (x.seat ? ' &middot; Seat ' + esc(x.seat) : '') + '</div></div>' + code + '</div></div>';
+  }
   function passCardBig(f, x, i) {
     var a = AP[f.from], b = AP[f.to], d = effDep(f), col = acol(f), bt = d - (isIntl(f) ? 60 : 40) * 60000;
-    var code = '<button type="button" class="bpc-qrb" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '" aria-label="Show ' + esc(x.who || 'boarding pass') + ' barcode full screen">' + (x.code === 1 ? '<img class="bpc-qr" alt="" data-bpthumb="' + esc(x.id) + '">' : '<span class="btn sm">Show pass</span>') + (x.code === 1 ? '<span>Tap to scan</span>' : '') + '</button>';
     return '<div class="bpc" style="--ac:' + col[0] + '">' +
-      '<div class="bpc-head"><div><div class="bpc-who">' + esc(x.who || 'Pass ' + (i + 1)) + '</div><div class="bpc-fl">' + esc(f.airline || '') + ' &middot; ' + esc(f.no) + '</div></div>' + code + '</div>' +
       '<div class="bpc-route"><div class="dt">' + dfy(d, a.tz) + '</div><div class="rr"><div><div class="bcd">' + f.from + '</div><div class="ct">' + esc(a.n) + '<br>Terminal ' + esc(f.terminal ? tlabel(f.terminal).replace(/^T/, '') : '-') + '</div></div>' + PLANE + '<div class="r"><div class="bcd">' + f.to + '</div><div class="ct">' + esc(b.n) + '<br>Terminal ' + esc(f.aterm ? tlabel(f.aterm).replace(/^T/, '') : '-') + '</div></div></div></div>' +
       '<div class="bpc-grid"><div><span>Flight</span><b>' + esc(f.no) + '</b></div><div><span>Seat</span><b>' + esc(x.seat || '-') + '</b></div><div style="grid-column:span 2"><span>Class</span><b>' + esc(x.cls || '-') + '</b></div>' +
       '<div><span>Boarding</span><b class="bd">\u2248' + tf(bt, a.tz) + '</b></div><div><span>Departure</span><b>' + tf(d, a.tz) + '</b></div><div><span>Terminal</span><b>' + esc(f.terminal ? tlabel(f.terminal).replace(/^T/, '') : '-') + '</b></div><div><span>Gate</span><b>' + esc(f.gate || '-') + '</b></div></div></div>';
   }
-  var BPCOL = ['#3E5C76', '#6B4E71', '#3F6F5E', '#8A5A44', '#4A5A8C', '#7A6A3A'], bopen = {};
+  var bopen = {};
   function passesBody() {
     var fl = bpFlights();
     if (!fl.length) return '<section class="section"><div class="card">' + emptyCard('passport', 'No upcoming flights', 'Add a flight in Trips, then add each traveller\u2019s boarding pass here.') + '</div></section>';
@@ -1816,9 +1818,10 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     bpBackfill(f);
     return '<section class="section"><div class="bstack' + (landed ? ' done' : '') + '">' + ps.map(function (x, i) {
       var on = x.id === open;
-      return '<div class="bsi' + (on ? ' open' : '') + '"><button type="button" class="bstrip" style="--sc:' + (landed ? '#6B7280' : BPCOL[i % BPCOL.length]) + '" data-bopen="' + esc(x.id) + '" data-f="' + esc(f.id) + '" aria-expanded="' + on + '"><span class="bst-logo">' + abadge(f) + '</span><span class="bst-name">' + esc(x.who || 'Pass ' + (i + 1)) + '</span><span class="bst-seat">Seat ' + esc(x.seat || '-') + '</span></button>' + (on ? passCardBig(f, x, i) : '') + '</div>';
-    }).join('') + '</div><div class="note" style="margin:0">Tap a name to open that pass, then tap its code to scan. Boarding time is an estimate; your pass shows the airline\u2019s time. Rename or remove a pass in Details.</div></section>';
+      return '<div class="bsi' + (on ? ' open' : '') + '">' + passTop(f, x, i, on) + (on ? passCardBig(f, x, i) : '') + '</div>';
+    }).join('') + '</div><div class="note" style="margin:0">Tap a pass to open it, then tap its code to scan. Boarding time is an estimate; your pass shows the airline\u2019s time. Rename or remove a pass in Details.</div></section>';
   }
+  document.addEventListener('keydown', function (e) { var t = e.target; if (t && t.classList && t.classList.contains('bstrip') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
   var BPFILL = {};
   function bpBackfill(f) {
     (f.pass || []).forEach(function (x) {
