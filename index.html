@@ -34,7 +34,7 @@
 
 /* Traveller: trip wallet and trip checklist */
 .seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
-.seg.five .seg-b { padding: 8px 2px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg.five .seg-b { padding: 4px 2px; font-size: 13px; line-height: 1.15; white-space: normal; overflow-wrap: normal; hyphens: none; }
 @media (max-width: 389px) { .seg.five .seg-b { font-size: 12px; } }
 .wtot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .wtot .n { font-family: var(--f-display); font-weight: 700; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -1168,14 +1168,14 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   /* ---------- navigation ---------- */
   var MAIN = ['home', 'flights', 'live', 'traveller', 'settings'], ALL = MAIN.concat(['alerts', 'add', 'add-manual', 'add-traveller', 'search']);
   var FABV = ['home', 'flights', 'live', 'traveller'];
-  var view = 'home', prev = 'home', detail = null, revealed = {}, tsub = 'journey', lsub = 'flights', lview = 'details', liveSel = null, lastChecked = Date.now();
+  var view = 'home', prev = 'home', detail = null, revealed = {}, tsub = 'passports', fsub = 'flights', lsub = 'flights', lview = 'details', liveSel = null, lastChecked = Date.now();
   var searchQ = '', searchDate = ymd(0), addWho = '', addMode = '', rFrom = '', rTo = '';
   var FAB_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="square" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>';
   var FAB_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15.2 15.2 20 20"/></svg>';
   var FABL = { live: 'Search flights to track', traveller: 'Add traveller or passport' };
-  function fabOn() { return FABV.indexOf(view) >= 0 && !(view === 'traveller' && (tsub === 'wallet' || tsub === 'checklist')); }
+  function fabOn() { return FABV.indexOf(view) >= 0 && !(view === 'traveller' && (tsub === 'wallet' || tsub === 'checklist' || tsub === 'bpass')) && !(view === 'flights' && fsub === 'journey'); }
   function fabTarget() { return view === 'live' ? 'search' : view === 'traveller' ? 'add-traveller' : 'add'; }
-  var TABS = [['home', 'Home'], ['flights', 'My Flights'], ['live', 'Live Status'], ['traveller', 'Traveller'], ['settings', 'Settings']];
+  var TABS = [['home', 'Home'], ['flights', 'Trips'], ['live', 'Live Status'], ['traveller', 'Traveller'], ['settings', 'Settings']];
   function tabs() {
     var cur = view === 'add-traveller' ? 'traveller' : view === 'search' ? 'live' : view, h = '';
     TABS.forEach(function (t) { h += '<button class="tab" data-go="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' + IC[t[0]] + '<span>' + t[1] + '</span></button>'; });
@@ -1318,7 +1318,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     return h;
   }
   function flightsView() {
-    var h = head('My Flights'), trips = {}, order = [];
+    var h = head('Trips') + segTwo('Trips sections', 'fsub', ['flights', 'Flights'], ['journey', 'Journey'], fsub, false), trips = {}, order = [];
+    if (fsub === 'journey') return h + journeyBody();
     S.flights.slice().sort(function (x, y) { return x.dep - y.dep; }).forEach(function (f) { if (!trips[f.trip]) { trips[f.trip] = []; order.push(f.trip); } trips[f.trip].push(f); });
     var upT = [], pastT = [];
     order.forEach(function (t) { (trips[t].some(function (f) { return effArr(f) > Date.now() && !f.cancelled; }) ? upT : pastT).push(t); });
@@ -1730,12 +1731,24 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function travellerView() {
     var att = S.passports.some(needsAttention);
-    var seg = segThree('Traveller sections', 'tsub', [['journey', 'Journey'], ['passports', 'Passports'], ['tickets', 'Tickets'], ['wallet', 'Wallet'], ['checklist', 'Checklist']], tsub, att ? 'passports' : '').replace('class="seg"', 'class="seg five"');
-    return head('Traveller') + seg + (tsub === 'passports' ? passportsBody() : tsub === 'tickets' ? ticketsBody() : tsub === 'wallet' ? stick(walletTop()) + walletBody() : tsub === 'checklist' ? stick(checklistTop()) + checklistBody() : journeyBody());
+    var seg = segThree('Traveller sections', 'tsub', [['passports', 'Passports'], ['tickets', 'Tickets'], ['bpass', 'Boarding Passes'], ['wallet', 'Wallet'], ['checklist', 'Checklist']], tsub, att ? 'passports' : '').replace('class="seg"', 'class="seg five"');
+    return head('Traveller') + seg + (tsub === 'tickets' ? ticketsBody() : tsub === 'bpass' ? passesBody() : tsub === 'wallet' ? stick(walletTop()) + walletBody() : tsub === 'checklist' ? stick(checklistTop()) + checklistBody() : passportsBody());
   }
 
   /* ---------- trip wallet: spending in rupees, shown in Australian dollars; kept on the phone, synced with the rest of WingMan ---------- */
-  var TSUBS = ['journey', 'passports', 'tickets', 'wallet', 'checklist'];
+  var TSUBS = ['passports', 'tickets', 'bpass', 'wallet', 'checklist'];
+  /* Boarding Passes tab: every upcoming flight with each traveller's pass (kept on this phone) */
+  function passesBody() {
+    var now = Date.now(), fl = S.flights.filter(function (f) { return !f.tracked && !f.cancelled && AP[f.from] && (effArr(f) > now || ((f.pass || []).length && effArr(f) > now - 2 * DAY)); }).sort(function (a, b) { return effDep(a) - effDep(b); });
+    if (!fl.length) return '<section class="section"><div class="card">' + emptyCard('passport', 'No upcoming flights', 'Add a flight in Trips, then add each traveller\u2019s boarding pass here.') + '</div></section>';
+    return '<section class="section">' + fl.map(function (f) {
+      var a = AP[f.from], d = effDep(f), ps = f.pass || [];
+      return '<div class="card tight"><div class="wline"><span><b style="color:var(--ink)">' + esc(f.no) + '</b> &middot; ' + f.from + ' to ' + f.to + ' &middot; ' + df(d, a.tz) + ' ' + tf(d, a.tz) + '</span><button class="linkbtn" type="button" data-open="' + esc(f.id) + '">Details</button></div>' +
+        ps.map(function (x, i) { return '<div class="row"><div style="flex:1"><div class="t">' + esc(x.who || 'Pass ' + (i + 1)) + '</div><div class="d">' + (x.seat ? 'Seat ' + esc(x.seat) + ' &middot; ' : '') + (x.code === 1 ? 'Barcode ready' : x.code === 0 ? 'No barcode found' : 'Saved') + '</div></div><button class="btn sm primary" type="button" data-bpshow="' + esc(x.id) + '" data-f="' + esc(f.id) + '">Show</button></div>'; }).join('') +
+        (ps.length ? '' : '<div class="wline">No boarding passes yet. Pick one screenshot or PDF per traveller.</div>') +
+        '<div class="btns"><label class="btn sm" style="cursor:pointer">' + (ps.length ? 'Add more' : 'Add boarding passes') + '<input type="file" accept="application/pdf,image/*" multiple data-bpadd="' + esc(f.id) + '" hidden></label></div></div>';
+    }).join('') + '<div class="note" style="margin:0">Passes stay on this phone and work offline. Rename or remove one in the flight\u2019s Details.</div></section>';
+  }
   var WCUR = ['INR', '\u20B9'], WCATS = ['Food', 'Travel', 'Shopping', 'Gifts', 'Stay', 'Other'];
   var wDraft = { amt: '', note: '', cat: 'Food' }, wRateEdit = false;
   var XSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -1913,7 +1926,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function relOf(name) { var t = S.travellers.filter(function (x) { return x.name.toLowerCase() === (name || '').toLowerCase(); })[0]; return t ? t.rel : ''; }
   function liveActions(f) {
     return '<div class="btns"><button class="btn sm" data-open="' + f.id + '">Open flight details</button>' +
-      (f.tracked ? '<button class="btn sm" data-save="' + f.id + '">Save to My Flights</button><button class="btn sm danger" data-untrack="' + f.id + '">Stop tracking</button>' : '') + '</div>';
+      (f.tracked ? '<button class="btn sm" data-save="' + f.id + '">Save to Trips</button><button class="btn sm danger" data-untrack="' + f.id + '">Stop tracking</button>' : '') + '</div>';
   }
   /* ---------- live search: flight number, airport departures, route (AeroDataBox) ---------- */
   var APIPAUSE = 0, SR = {}, SRT = { key: null, t: 0 }, NUMRE = /^\s*([A-Za-z0-9]{2})\s?(\d{1,4})\s*$/;
@@ -2230,13 +2243,13 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       '<div class="f full"><label for="cticket">Ticket number</label><input id="cticket" name="ticket" autocomplete="off"></div>' +
       '<div class="f full"><label for="ctrip">Trip name</label><input id="ctrip" name="trip" list="ctrips" value="' + esc(B.n + ' trip') + '" autocomplete="off"><datalist id="ctrips">' + trips.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
       '<div class="f full"><label>Passengers</label>' + (S.travellers.length ? S.travellers.map(function (t, i) { return '<label class="chkrow"><input type="checkbox" name="pax" value="' + esc(t.name) + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(t.name) + '</label>'; }).join('') : '<div class="note">Add travellers in the Traveller tab.</div>') + '</div>' +
-      '</fieldset><div class="btns" style="margin-top:14px"><button class="btn primary" type="submit">Add to My Flights</button></div></form></div></div>';
+      '</fieldset><div class="btns" style="margin-top:14px"><button class="btn primary" type="submit">Add to Trips</button></div></form></div></div>';
     sh.hidden = false; sh.querySelector('.sheet-scroll').scrollTop = 0;
     sh.querySelector('#confirmForm').addEventListener('submit', function (ev) {
       ev.preventDefault(); var fm = ev.target, v = function (n) { return (fm.elements[n].value || '').trim(); };
       var pax = Array.prototype.map.call(fm.querySelectorAll('input[name=pax]:checked'), function (x) { return x.value; });
       var nf = { id: 'f' + (S.nextId++), trip: v('trip') || (B.n + ' trip'), airline: f.airline, no: f.no, from: f.from, to: f.to, dep: f.dep, arr: f.arr, delay: 0, ref: v('ref').toUpperCase(), ticket: v('ticket'), seat: v('seat').toUpperCase(), terminal: f.terminal || '', gate: f.gate || '', pax: pax, notes: '', delay: f.delay || 0, adelay: f.adelay, aterm: f.aterm, agate: f.agate, st: f.st, cancelled: f.cancelled, chk: f.chk, loc: f.loc };
-      keepAps(nf); S.flights.push(nf); save(); detail = null; sh.hidden = true; go('flights'); toast('Added to My Flights', nf.no + ' ' + nf.from + ' to ' + nf.to);
+      keepAps(nf); S.flights.push(nf); save(); detail = null; sh.hidden = true; go('flights'); toast('Added to Trips', nf.no + ' ' + nf.from + ' to ' + nf.to);
     });
   }
   function keepAps(f) { [f.from, f.to].forEach(function (c) { if (LIVEAP[c]) { S.airports = S.airports || {}; S.airports[c] = LIVEAP[c]; } }); }
@@ -2253,7 +2266,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     S.tracked = S.tracked.filter(function (x) { return x.id !== id; });
     var nid = 'f' + (S.nextId++); S.alerts.forEach(function (a) { if (a.fid === id) a.fid = nid; });
     f.id = nid; f.tracked = false; f.trip = 'Tracked flights'; delete f.key;
-    S.flights.push(f); liveSel = nid; save(); render(); toast('Saved to My Flights', f.no + ' is in the Tracked flights trip.');
+    S.flights.push(f); liveSel = nid; save(); render(); toast('Saved to Trips', f.no + ' is in the Tracked flights trip.');
   }
   function noPassportCards() {
     var have = {}; S.passports.forEach(function (p) { have[(p.holder || '').toLowerCase()] = 1; });
@@ -3071,7 +3084,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       '<dt>Passengers</dt><dd' + ((f.pax || []).join(', ').length > 22 ? ' class="long"' : '') + '>' + esc((f.pax || []).join(', ') || '-') + '</dd>' +
       '<dt>Trip</dt><dd' + ((f.trip || '').length > 22 ? ' class="long"' : '') + '>' + esc(f.trip) + '</dd>' +
       '<dt>Local time here</dt><dd class="mono nowrap">' + tf(d, MY_TZ) + ' ' + df(d, MY_TZ) + '</dd></dl>' +
-      (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to My Flights to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to My Flights</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>')) +
+      (f.tracked ? '<div class="note" style="margin:10px 0 8px">This flight is only being tracked. Add it to Trips to save your booking reference, ticket number, seat and passengers.</div><button class="btn sm" type="button" data-addcat="' + esc(f.key || f.id) + '">Add to Trips</button>' : '<button class="btn sm" type="button" data-bedit="' + esc(f.id) + '" style="margin-top:10px">Edit booking details</button>')) +
       (f.notes ? '<div class="card"><span class="label">Notes</span><div style="overflow-wrap:anywhere">' + esc(f.notes) + '</div></div>' : '') +
       (f.tracked ? '' : accSec('dbp', 'Boarding pass', (f.pass || []).length ? (f.pass.length + ' saved') : 'None yet', passCardHtml(f))) +
       accSec('ddocs', 'Documents', 'E-tickets', docsCard(f)) +
@@ -3144,6 +3157,8 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   function go(v) {
     if (v === 'prev') v = prev || 'home';
     var sp = String(v).split(':'); v = sp[0];
+    if (v === 'journey' || (v === 'traveller' && sp[1] === 'journey')) { v = 'flights'; sp[1] = 'journey'; }
+    if (v === 'flights') fsub = sp[1] === 'journey' ? 'journey' : sp[1] === 'flights' ? 'flights' : fsub;
     if (TSUBS.indexOf(v) >= 0) { sp[1] = v; v = 'traveller'; }
     if (v === 'traveller' && TSUBS.indexOf(sp[1]) >= 0) tsub = sp[1];
     if (ALL.indexOf(v) < 0) v = 'home';
@@ -3181,8 +3196,9 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
 
   /* ---------- actions ---------- */
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel],[data-wcat],[data-wrate],[data-wlive],[data-wdel],[data-cksub],[data-ck],[data-ckdel],[data-cidone],[data-ciundo],[data-pvwhole]');
+    var el = e.target.closest('[data-go],[data-open],[data-act],[data-del],[data-copy],[data-fab],[data-tkopen],[data-pvshare],[data-tkview],[data-tkedit],[data-tkdel],[data-reveal],[data-leavego],[data-pksug],[data-pkadd],[data-pkdel],[data-pk],[data-pvclose],[data-fshare],[data-bpshow],[data-bpdel],[data-fedit],[data-bedit],[data-ppen],[data-ppedit],[data-pdel],[data-tsub],[data-lsub],[data-live],[data-lview],[data-mapwx],[data-track],[data-untrack],[data-save],[data-hint],[data-sdate],[data-addfor],[data-addpax],[data-addcat],[data-addmode],[data-fdel],[data-wcat],[data-wrate],[data-wlive],[data-wdel],[data-cksub],[data-ck],[data-ckdel],[data-cidone],[data-ciundo],[data-pvwhole],[data-fsub]');
     if (!el) return;
+    if (el.hasAttribute('data-fsub')) { fsub = el.getAttribute('data-fsub'); render(); document.getElementById('scroll').scrollTop = 0; return; }
     if (el.hasAttribute('data-cidone') || el.hasAttribute('data-ciundo')) { var cfi = findFlight(el.getAttribute('data-cidone') || el.getAttribute('data-ciundo')); if (cfi) { if (el.hasAttribute('data-cidone')) { cfi.ci = Date.now(); toast('Check-in done', cfi.no + ' is marked as checked in.'); } else delete cfi.ci; save(); passRefresh(cfi.id); } return; }
     if (el.hasAttribute('data-pvwhole')) { var pv = document.getElementById('passview'), ps = pv && pv.querySelector('.pv-scan'), pw = pv && pv.querySelector('.pv-whole'); if (ps && pw) { var sw = !ps.hidden; ps.hidden = sw; pw.hidden = !sw; el.textContent = sw ? 'Barcode' : 'Whole pass'; } return; }
     if (el.hasAttribute('data-wcat')) { wDraft.cat = el.getAttribute('data-wcat'); document.querySelectorAll('[data-wcat]').forEach(function (b) { b.setAttribute('aria-checked', String(b === el)); }); return; }
@@ -3373,7 +3389,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   }
   function randTok() { var a = new Uint8Array(18), t = ''; (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < a.length; i++) t += 'abcdefghijkmnpqrstuvwxyz23456789'.charAt(a[i] % 32); return t + 'x2'; }
 
-  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || TSUBS.indexOf(h) >= 0) && h !== view) go(h); });
+  window.addEventListener('hashchange', function () { var h = location.hash.slice(1); var fm = /^flight-(.+)$/.exec(h); if (fm) { openDetail(fm[1]); return; } if ((ALL.indexOf(h) >= 0 || TSUBS.indexOf(h) >= 0 || h === 'journey') && h !== view) go(h); });
 
   /* ---------- forms ---------- */
   function bindForm() {
@@ -3503,7 +3519,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
   var dl = document.getElementById('apts');
   dl.innerHTML = Object.keys(AP).map(function (k) { return '<option value="' + k + '">' + AP[k].n + '</option>'; }).join('');
   applyAppearance();
-  var h0 = location.hash.slice(1); if (TSUBS.indexOf(h0) >= 0) { tsub = h0; h0 = 'traveller'; } if (ALL.indexOf(h0) >= 0) view = h0;
+  var h0 = location.hash.slice(1); if (TSUBS.indexOf(h0) >= 0) { tsub = h0; h0 = 'traveller'; } else if (h0 === 'journey') { fsub = 'journey'; h0 = 'flights'; } if (ALL.indexOf(h0) >= 0) view = h0;
   render();
   var fm0 = /^flight-(.+)$/.exec(location.hash.slice(1)); if (fm0) setTimeout(function () { openDetail(fm0[1]); }, 400);
 })();
