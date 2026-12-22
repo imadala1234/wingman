@@ -42,6 +42,8 @@
 .wline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
 .wform { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
 .wform.one { grid-template-columns: minmax(0, 1fr) auto; }
+.wform.cur { grid-template-columns: 58px 92px minmax(0, 1fr) auto; }
+.wform select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 6px; min-height: 40px; width: 100%; min-width: 0; color: var(--ink); font-weight: 600; }
 .wform.rate { grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; }
 .wform input { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 40px; width: 100%; min-width: 0; color: var(--ink); }
 .wform .btn { min-height: 40px; }
@@ -1846,47 +1848,69 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
       idbDo('readonly', function (st) { return st.get(id + '-code'); }).then(function (b) { if (b) { BTH[id] = URL.createObjectURL(b); im.src = BTH[id]; } else im.remove(); }, function () { im.remove(); });
     });
   }
+  /* Wallet entries can be in rupees, ringgit or Australian dollars; totals show in Australian dollars.
+     Entries saved before this have { inr } and count as rupees. */
   var WCUR = ['INR', '\u20B9'], WCATS = ['Food', 'Travel', 'Shopping', 'Gifts', 'Stay', 'Other'];
-  var wDraft = { amt: '', note: '', cat: 'Food' }, wRateEdit = false;
+  var WC = { INR: { s: '\u20B9', loc: 'en-IN', n: 'rupees' }, MYR: { s: 'RM', loc: 'en-MY', n: 'ringgit' }, AUD: { s: 'A$', loc: 'en-AU', n: 'Australian dollars' } }, WCO = ['INR', 'MYR', 'AUD'];
+  var wDraft = { amt: '', note: '', cat: 'Food', cur: '' }, wRateEdit = false;
   var XSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  function wal() { if (!S.wallet || !Array.isArray(S.wallet.items)) S.wallet = { items: [], rate: (S.wallet && S.wallet.rate) || 0 }; return S.wallet; }
-  function wLive() { fxFetch(); var r = FX && FX.r && FX.r[WCUR[0]]; return r > 0 ? r : 0; }
-  function wRate() { var w = wal(); return w.rate > 0 ? w.rate : wLive(); }
-  function inrFmt(v) { return WCUR[1] + (Math.round(v * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function wal() {
+    if (!S.wallet || !Array.isArray(S.wallet.items)) S.wallet = { items: [], rate: (S.wallet && S.wallet.rate) || 0 };
+    if (!S.wallet.rates) S.wallet.rates = {}; return S.wallet;
+  }
+  function wCur() { var c = wDraft.cur || wal().cur || 'INR'; return WC[c] ? c : 'INR'; }
+  function eCur(i) { return WC[i.cur] ? i.cur : 'INR'; }
+  function eAmt(i) { return i.amt != null ? +i.amt : +i.inr || 0; }
+  function wOwn(c) { var w = wal(); return c === 'INR' ? (w.rates.INR > 0 ? w.rates.INR : w.rate > 0 ? w.rate : 0) : (w.rates[c] > 0 ? w.rates[c] : 0); }
+  function wLiveOf(c) { fxFetch(); var r = FX && FX.r && FX.r[c]; return r > 0 ? r : 0; }
+  function wLive() { return wLiveOf('INR'); }
+  function wRateOf(c) { return c === 'AUD' ? 1 : wOwn(c) || wLiveOf(c); }
+  function wRate() { return wRateOf('INR'); }
+  function wAud(i) { var r = wRateOf(eCur(i)); return r ? eAmt(i) / r : null; }
+  function curFmt(v, c) { var w = WC[c] || WC.INR; return w.s + (c === 'AUD' ? '' : c === 'MYR' ? ' ' : '') + (Math.round(v * 100) / 100).toLocaleString(w.loc, { minimumFractionDigits: c === 'INR' ? 0 : 2, maximumFractionDigits: 2 }); }
+  function inrFmt(v) { return curFmt(v, 'INR'); }
   function audFmt(v) { return 'A$' + v.toLocaleString('en-AU', { minimumFractionDigits: v >= 1000 ? 0 : 2, maximumFractionDigits: v >= 1000 ? 0 : 2 }); }
+  function wSum(list) { var aud = 0, miss = 0, by = {}; list.forEach(function (i) { var c = eCur(i), x = wAud(i); by[c] = (by[c] || 0) + eAmt(i); if (x == null) miss++; else aud += x; }); return { aud: aud, miss: miss, by: by }; }
   function walletTop() {
-    var w = wal(), r = wRate(), tot = 0, live = !(w.rate > 0); w.items.forEach(function (i) { tot += i.inr; });
+    fxFetch(); var w = wal(), c = wCur(), r = wRateOf(c), own = wOwn(c), t = wSum(w.items), wc = WC[c];
+    var subs = WCO.filter(function (k) { return t.by[k]; }).map(function (k) { return curFmt(t.by[k], k); }).join(' &middot; ');
     var h = '<div class="card tight">';
-    h += '<div class="wtot"><div><span class="label">Trip spend</span><div class="n">' + inrFmt(tot) + '</div></div>' + (r ? '<div class="a">&asymp; ' + audFmt(tot / r) + '</div>' : '') + '</div>';
-    if (wRateEdit) h += '<form class="wform rate" id="wRateForm" autocomplete="off"><span class="wline">A$1 = ' + WCUR[1] + '</span><input id="wRateIn" inputmode="decimal" enterkeyhint="done" value="' + (r ? r.toFixed(2) : '') + '" aria-label="Rupees for one Australian dollar"><button class="btn sm primary" type="submit">Save</button>' + (w.rate > 0 && wLive() ? '<button class="btn sm" type="button" data-wlive="1">Use live</button>' : '<button class="btn sm" type="button" data-wrate="0">Cancel</button>') + '</form>';
-    else h += '<div class="wline"><span>' + w.items.length + (w.items.length === 1 ? ' entry' : ' entries') + ' &middot; ' + (r ? 'A$1 = ' + WCUR[1] + r.toFixed(2) + ' &middot; ' + (live ? 'live rate, ' + (Date.now() - FX.at < 90000 ? 'just now' : rel(FX.at)) : 'your rate') : 'no rate yet') + '</span><button class="linkbtn" type="button" data-wrate="1">' + (r ? 'Change rate' : 'Set rate') + '</button></div>';
-    h += '<form class="wform" id="wForm" autocomplete="off"><input id="wAmt" inputmode="decimal" enterkeyhint="next" placeholder="' + WCUR[1] + ' amount" aria-label="Amount in rupees" value="' + esc(wDraft.amt) + '"><input id="wNote" enterkeyhint="done" maxlength="80" placeholder="What for" aria-label="What for" value="' + esc(wDraft.note) + '"><button class="btn sm primary" type="submit">Add</button></form>';
-    h += '<div class="wcats" role="radiogroup" aria-label="Category">' + WCATS.map(function (c) { return '<button type="button" class="wcat" role="radio" aria-checked="' + (wDraft.cat === c) + '" data-wcat="' + c + '">' + c + '</button>'; }).join('') + '</div>';
-    if (!r) h += '<div class="wline">Australian dollars show once there is a rate. The live rate loads when the phone is online, or tap Set rate.</div>';
+    h += '<div class="wtot"><div><span class="label">Trip spend</span><div class="n">' + audFmt(t.aud) + '</div></div><div class="wline" style="text-align:right;display:block">' + (subs || 'No spending yet') + (t.miss ? '<br>' + t.miss + ' not converted yet' : '') + '</div></div>';
+    if (c !== 'AUD' && wRateEdit) h += '<form class="wform rate" id="wRateForm" autocomplete="off"><span class="wline">A$1 = ' + wc.s + '</span><input id="wRateIn" inputmode="decimal" enterkeyhint="done" value="' + (r ? r.toFixed(2) : '') + '" aria-label="' + esc(wc.n) + ' for one Australian dollar"><button class="btn sm primary" type="submit">Save</button>' + (own && wLiveOf(c) ? '<button class="btn sm" type="button" data-wlive="1">Use live</button>' : '<button class="btn sm" type="button" data-wrate="0">Cancel</button>') + '</form>';
+    else if (c !== 'AUD') h += '<div class="wline"><span>' + (r ? 'A$1 = ' + wc.s + (c === 'MYR' ? ' ' : '') + r.toFixed(2) + ' &middot; ' + (own ? 'your rate' : 'live rate, ' + (Date.now() - FX.at < 90000 ? 'just now' : rel(FX.at))) : 'No rate for ' + wc.n + ' yet') + '</span><button class="linkbtn" type="button" data-wrate="1">' + (r ? 'Change rate' : 'Set rate') + '</button></div>';
+    else h += '<div class="wline"><span>Australian dollars go in as they are.</span></div>';
+    h += '<form class="wform cur" id="wForm" autocomplete="off"><select id="wCur" aria-label="Currency">' + WCO.map(function (k) { return '<option value="' + k + '"' + (k === c ? ' selected' : '') + '>' + WC[k].s + '</option>'; }).join('') + '</select><input id="wAmt" inputmode="decimal" enterkeyhint="next" placeholder="Amount" aria-label="Amount in ' + esc(wc.n) + '" value="' + esc(wDraft.amt) + '"><input id="wNote" enterkeyhint="done" maxlength="80" placeholder="What for" aria-label="What for" value="' + esc(wDraft.note) + '"><button class="btn sm primary" type="submit">Add</button></form>';
+    h += '<div class="wcats" role="radiogroup" aria-label="Category">' + WCATS.map(function (k) { return '<button type="button" class="wcat" role="radio" aria-checked="' + (wDraft.cat === k) + '" data-wcat="' + k + '">' + k + '</button>'; }).join('') + '</div>';
     return h + '</div>';
   }
   function walletBody() {
-    var w = wal(), r = wRate(), items = w.items.slice().sort(function (a, b) { return b.at - a.at; });
-    if (!items.length) return '<section class="section"><div class="card">' + emptyCard('wallet', 'No spending yet', 'Type what you spent in rupees and what it was for, then tap Add. Entries stay on this phone and work offline.') + '</div></section>';
+    var w = wal(), items = w.items.slice().sort(function (a, b) { return b.at - a.at; });
+    if (!items.length) return '<section class="section"><div class="card">' + emptyCard('wallet', 'No spending yet', 'Pick \u20B9, RM or A$, type what you spent and what it was for, then tap Add. Entries stay on this phone and work offline.') + '</div></section>';
     var days = [], cur = null, dF = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }), tF = new Intl.DateTimeFormat('en-AU', { hour: 'numeric', minute: '2-digit' });
-    items.forEach(function (i) { var k = new Date(i.at).toDateString(); if (!cur || cur.k !== k) { cur = { k: k, at: i.at, l: [], t: 0 }; days.push(cur); } cur.l.push(i); cur.t += i.inr; });
+    items.forEach(function (i) { var k = new Date(i.at).toDateString(); if (!cur || cur.k !== k) { cur = { k: k, at: i.at, l: [] }; days.push(cur); } cur.l.push(i); });
     return '<section class="section">' + days.map(function (d) {
-      return '<div class="wday"><span class="label">' + esc(dF.format(d.at)) + '</span><span class="label">' + inrFmt(d.t) + (r ? ' &middot; ' + audFmt(d.t / r) : '') + '</span></div><div class="card tight">' + d.l.map(function (i) {
-        return '<div class="row wrow"><div style="flex:1"><div class="t">' + esc(i.note || i.cat) + '</div><div class="d">' + (i.note ? esc(i.cat) + ' &middot; ' : '') + esc(tF.format(i.at)) + '</div></div><div class="r"><b>' + inrFmt(i.inr) + '</b>' + (r ? '<div class="d">' + audFmt(i.inr / r) + '</div>' : '') + '</div><button class="ibtn sm" type="button" data-wdel="' + esc(i.id) + '" aria-label="Delete ' + esc(i.note || i.cat) + '">' + XSVG + '</button></div>';
+      var t = wSum(d.l);
+      return '<div class="wday"><span class="label">' + esc(dF.format(d.at)) + '</span><span class="label">' + audFmt(t.aud) + (t.miss ? ' + ' + t.miss + ' not converted' : '') + '</span></div><div class="card tight">' + d.l.map(function (i) {
+        var c = eCur(i), x = wAud(i);
+        return '<div class="row wrow"><div style="flex:1"><div class="t">' + esc(i.note || i.cat) + '</div><div class="d">' + (i.note ? esc(i.cat) + ' &middot; ' : '') + esc(tF.format(i.at)) + '</div></div><div class="r"><b>' + curFmt(eAmt(i), c) + '</b>' + (c !== 'AUD' ? '<div class="d">' + (x != null ? audFmt(x) : 'no rate') + '</div>' : '') + '</div><button class="ibtn sm" type="button" data-wdel="' + esc(i.id) + '" aria-label="Delete ' + esc(i.note || i.cat) + '">' + XSVG + '</button></div>';
       }).join('') + '</div>';
     }).join('') + '</section>';
   }
   function wAdd() {
-    var a = parseFloat(String(wDraft.amt).replace(/[^0-9.]/g, ''));
-    if (!(a > 0)) { toast('Add an amount', 'Type what you spent in rupees.'); var x = document.getElementById('wAmt'); if (x) x.focus(); return; }
-    wal().items.push({ id: 'w' + (S.nextId++), inr: Math.round(a * 100) / 100, note: wDraft.note.trim().slice(0, 80), cat: wDraft.cat, at: Date.now() });
+    var c = wCur(), a = parseFloat(String(wDraft.amt).replace(/[^0-9.]/g, ''));
+    if (!(a > 0)) { toast('Add an amount', 'Type what you spent in ' + WC[c].n + '.'); var x = document.getElementById('wAmt'); if (x) x.focus(); return; }
+    var amt = Math.round(a * 100) / 100, e = { id: 'w' + (S.nextId++), amt: amt, cur: c, note: wDraft.note.trim().slice(0, 80), cat: wDraft.cat, at: Date.now() };
+    if (c === 'INR') e.inr = amt;
+    wal().items.push(e); wal().cur = c;
     wDraft.amt = ''; wDraft.note = ''; save(); render(); var y = document.getElementById('wAmt'); if (y) y.focus();
   }
   function wRateSave() {
-    var i = document.getElementById('wRateIn'), v = parseFloat(String(i ? i.value : '').replace(/[^0-9.]/g, ''));
-    if (!(v > 0 && v < 100000)) { toast('Check the rate', 'Type how many rupees one Australian dollar buys.'); return; }
-    wal().rate = Math.round(v * 10000) / 10000; wRateEdit = false; save(); render(); toast('Rate saved', 'A$1 = ' + WCUR[1] + v.toFixed(2));
+    var c = wCur(), i = document.getElementById('wRateIn'), v = parseFloat(String(i ? i.value : '').replace(/[^0-9.]/g, ''));
+    if (!(v > 0 && v < 100000)) { toast('Check the rate', 'Type how many ' + WC[c].n + ' one Australian dollar buys.'); return; }
+    var w = wal(); w.rates[c] = Math.round(v * 10000) / 10000; if (c === 'INR') w.rate = w.rates.INR;
+    wRateEdit = false; save(); render(); toast('Rate saved', 'A$1 = ' + WC[c].s + (c === 'MYR' ? ' ' : '') + v.toFixed(2));
   }
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.id === 'wCur') { wDraft.cur = t.value; wal().cur = t.value; wRateEdit = false; persist(); render(); var a = document.getElementById('wAmt'); if (a) a.focus(); } });
 
   /* ---------- trip checklist: packing, gifts and documents ---------- */
   var CKG = [['pack', 'Packing'], ['gift', 'Gifts'], ['doc', 'Documents']], ckSub = 'pack', ckDraft = '';
@@ -3302,7 +3326,7 @@ body::after, .sheet::after { content: ""; position: absolute; inset: 0; z-index:
     if (el.hasAttribute('data-pvwhole')) { var pv = document.getElementById('passview'), ps = pv && pv.querySelector('.pv-scan'), pw = pv && pv.querySelector('.pv-whole'); if (ps && pw) { var sw = !ps.hidden; ps.hidden = sw; pw.hidden = !sw; el.textContent = sw ? 'Barcode' : 'Whole pass'; } return; }
     if (el.hasAttribute('data-wcat')) { wDraft.cat = el.getAttribute('data-wcat'); document.querySelectorAll('[data-wcat]').forEach(function (b) { b.setAttribute('aria-checked', String(b === el)); }); return; }
     if (el.hasAttribute('data-wrate')) { wRateEdit = el.getAttribute('data-wrate') === '1'; render(); var ri = document.getElementById('wRateIn'); if (ri) { ri.focus(); ri.select(); } return; }
-    if (el.hasAttribute('data-wlive')) { wal().rate = 0; wRateEdit = false; save(); render(); toast('Using the live rate'); return; }
+    if (el.hasAttribute('data-wlive')) { var lc = wCur(); wal().rates[lc] = 0; if (lc === 'INR') wal().rate = 0; wRateEdit = false; save(); render(); toast('Using the live rate'); return; }
     if (el.hasAttribute('data-wdel')) {
       if (!el.getAttribute('data-armed')) { el.setAttribute('data-armed', '1'); el.classList.add('armed'); var wh = el.innerHTML; el.innerHTML = '<b>Delete?</b>'; setTimeout(function () { if (el.isConnected && el.classList.contains('armed')) { el.classList.remove('armed'); el.removeAttribute('data-armed'); el.innerHTML = wh; } }, 3500); return; }
       var wid = el.getAttribute('data-wdel'); wal().items = wal().items.filter(function (i) { return i.id !== wid; }); save(); render(); return;
